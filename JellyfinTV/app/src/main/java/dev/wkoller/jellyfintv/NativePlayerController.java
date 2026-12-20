@@ -6,8 +6,14 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Handler;
@@ -20,10 +26,11 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 import androidx.annotation.OptIn;
@@ -65,15 +72,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Native Media3 ExoPlayer controller with a cinema-grade TV-remote OSD:
- * - Interactive focusable timeline scrubbing with coalesced & accelerating seeks
- * - Remaining time and live "Ends at HH:MM" wall-clock finish time
- * - Custom dark TV side-panel for Audio, Subtitles, Chapters, and Options
- *   (Playback Speed, Aspect Ratio, persisted Subtitle Size, Media Info HUD)
- * - Previous / Next episode controls + "Up Next" credits card
- * - Jellyfin Media Segments support ("Skip Intro" / "Skip Credits")
- * - Graceful in-player error overlay with Retry
- * - Background Jellyfin /Sessions/Playing* progress reporting
+ * Native Media3 ExoPlayer controller styled in Option A — Apple TV+ Minimal (Cinema Glass):
+ * - Crisp custom Canvas vector icons (zero Unicode emoji buttons)
+ * - Custom pure-white rounded capsule timeline with chapter cuts & focusable D-pad scrubbing
+ * - Coalesced & progressively accelerating seeks with live chapter/time scrub pill
+ * - Split frosted-glass bottom dock: circular transport icons left + compact labeled pills right
+ * - Dynamic SubtitleView bottom padding so captions clear the OSD cleanly
+ * - Remaining time + live "Ends at HH:MM" wall-clock indicator
+ * - Custom dark Cinema Glass side-panel for Audio, Subtitles, Chapters, and Options
+ * - Jellyfin Media Segments ("Skip Intro" / "Skip Credits") & "Up Next" credits card
+ * - In-player error overlay with Retry
  */
 @OptIn(markerClass = UnstableApi.class)
 public class NativePlayerController {
@@ -89,6 +97,20 @@ public class NativePlayerController {
     private static final long PROGRESS_REPORT_MS = 10_000;
     private static final long UI_TICK_MS = 500;
     private static final long UP_NEXT_LEAD_MS = 25_000;
+
+    private static final int ICON_BACK = 1;
+    private static final int ICON_PAUSE = 2;
+    private static final int ICON_PLAY = 3;
+    private static final int ICON_SKIP_BACK_10 = 4;
+    private static final int ICON_SKIP_FWD_30 = 5;
+    private static final int ICON_PREV = 6;
+    private static final int ICON_NEXT = 7;
+    private static final int ICON_AUDIO = 8;
+    private static final int ICON_CC = 9;
+    private static final int ICON_CHAPTERS = 10;
+    private static final int ICON_OPTIONS = 11;
+
+    private static final int ACCENT_SKY = Color.rgb(115, 209, 255);
 
     private static final float[] SPEED_STEPS = { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };
     private static final String[] SUB_SIZE_LABELS = { "Small", "Normal", "Large", "Extra Large" };
@@ -118,7 +140,7 @@ public class NativePlayerController {
     }
 
     private static class MediaSegment {
-        final String type; // "Intro" or "Outro"
+        final String type;
         final long startMs;
         final long endMs;
 
@@ -129,41 +151,367 @@ public class NativePlayerController {
         }
     }
 
-    /** Draws subtle vertical chapter pips along the SeekBar track. */
-    private static class ChapterTrackOverlay extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final List<Chapter> chapters = new ArrayList<>();
-        private long durationMs = 0;
+    /** Crisp geometric vector icons drawn natively via Android Canvas (Apple TV+ aesthetic). */
+    private static class VectorIconDrawable extends Drawable {
+        private int kind;
+        private int tintColor = Color.WHITE;
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rf = new RectF();
+        private final Path path = new Path();
 
-        ChapterTrackOverlay(Context ctx) {
-            super(ctx);
-            paint.setColor(Color.argb(175, 255, 255, 255));
+        VectorIconDrawable(int kind, int color) {
+            this.kind = kind;
+            this.tintColor = color;
+            fillPaint.setStyle(Paint.Style.FILL);
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeCap(Paint.Cap.ROUND);
+            strokePaint.setStrokeJoin(Paint.Join.ROUND);
+            textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            textPaint.setTextAlign(Paint.Align.CENTER);
         }
 
-        void setData(List<Chapter> list, long durMs) {
+        void setKind(int newKind) {
+            if (this.kind != newKind) {
+                this.kind = newKind;
+                invalidateSelf();
+            }
+        }
+
+        void setColor(int color) {
+            if (this.tintColor != color) {
+                this.tintColor = color;
+                invalidateSelf();
+            }
+        }
+
+        @Override
+        public void draw(Canvas c) {
+            Rect b = getBounds();
+            float sz = Math.min(b.width(), b.height());
+            if (sz <= 0) return;
+            float cx = b.exactCenterX();
+            float cy = b.exactCenterY();
+            fillPaint.setColor(tintColor);
+            strokePaint.setColor(tintColor);
+            textPaint.setColor(tintColor);
+
+            switch (kind) {
+                case ICON_PAUSE: {
+                    float bw = sz * 0.22f;
+                    float bh = sz * 0.68f;
+                    float gap = sz * 0.16f;
+                    float r = bw * 0.36f;
+                    rf.set(cx - gap / 2f - bw, cy - bh / 2f, cx - gap / 2f, cy + bh / 2f);
+                    c.drawRoundRect(rf, r, r, fillPaint);
+                    rf.set(cx + gap / 2f, cy - bh / 2f, cx + gap / 2f + bw, cy + bh / 2f);
+                    c.drawRoundRect(rf, r, r, fillPaint);
+                    break;
+                }
+                case ICON_PLAY: {
+                    float r = sz * 0.36f;
+                    float ox = sz * 0.05f;
+                    path.reset();
+                    path.moveTo(cx - r * 0.72f + ox, cy - r);
+                    path.lineTo(cx + r * 0.96f + ox, cy);
+                    path.lineTo(cx - r * 0.72f + ox, cy + r);
+                    path.close();
+                    c.drawPath(path, fillPaint);
+                    break;
+                }
+                case ICON_BACK: {
+                    strokePaint.setStrokeWidth(sz * 0.105f);
+                    path.reset();
+                    path.moveTo(cx + sz * 0.12f, cy - sz * 0.27f);
+                    path.lineTo(cx - sz * 0.16f, cy);
+                    path.lineTo(cx + sz * 0.12f, cy + sz * 0.27f);
+                    c.drawPath(path, strokePaint);
+                    break;
+                }
+                case ICON_SKIP_BACK_10:
+                case ICON_SKIP_FWD_30: {
+                    boolean fwd = (kind == ICON_SKIP_FWD_30);
+                    strokePaint.setStrokeWidth(sz * 0.092f);
+                    float rad = sz * 0.38f;
+                    float acy = cy + sz * 0.03f;
+                    rf.set(cx - rad, acy - rad, cx + rad, acy + rad);
+                    if (fwd) {
+                        c.drawArc(rf, -90f, 295f, false, strokePaint);
+                        float ax = cx + sz * 0.04f;
+                        float ay = acy - rad;
+                        path.reset();
+                        path.moveTo(ax - sz * 0.11f, ay - sz * 0.09f);
+                        path.lineTo(ax + sz * 0.06f, ay);
+                        path.lineTo(ax - sz * 0.11f, ay + sz * 0.09f);
+                        c.drawPath(path, strokePaint);
+                    } else {
+                        c.drawArc(rf, -90f, -295f, false, strokePaint);
+                        float ax = cx - sz * 0.04f;
+                        float ay = acy - rad;
+                        path.reset();
+                        path.moveTo(ax + sz * 0.11f, ay - sz * 0.09f);
+                        path.lineTo(ax - sz * 0.06f, ay);
+                        path.lineTo(ax + sz * 0.11f, ay + sz * 0.09f);
+                        c.drawPath(path, strokePaint);
+                    }
+                    textPaint.setTextSize(sz * 0.32f);
+                    Paint.FontMetrics fm = textPaint.getFontMetrics();
+                    float ty = acy - (fm.ascent + fm.descent) / 2f;
+                    c.drawText(fwd ? "30" : "10", cx, ty, textPaint);
+                    break;
+                }
+                case ICON_PREV:
+                case ICON_NEXT: {
+                    boolean next = (kind == ICON_NEXT);
+                    float h = sz * 0.52f;
+                    float bw = sz * 0.105f;
+                    float r = bw * 0.4f;
+                    if (next) {
+                        rf.set(cx + sz * 0.14f, cy - h / 2f, cx + sz * 0.14f + bw, cy + h / 2f);
+                        c.drawRoundRect(rf, r, r, fillPaint);
+                        path.reset();
+                        path.moveTo(cx - sz * 0.26f, cy - h / 2f);
+                        path.lineTo(cx + sz * 0.13f, cy);
+                        path.lineTo(cx - sz * 0.26f, cy + h / 2f);
+                        path.close();
+                        c.drawPath(path, fillPaint);
+                    } else {
+                        rf.set(cx - sz * 0.245f, cy - h / 2f, cx - sz * 0.245f + bw, cy + h / 2f);
+                        c.drawRoundRect(rf, r, r, fillPaint);
+                        path.reset();
+                        path.moveTo(cx + sz * 0.26f, cy - h / 2f);
+                        path.lineTo(cx - sz * 0.13f, cy);
+                        path.lineTo(cx + sz * 0.26f, cy + h / 2f);
+                        path.close();
+                        c.drawPath(path, fillPaint);
+                    }
+                    break;
+                }
+                case ICON_AUDIO: {
+                    path.reset();
+                    path.moveTo(cx - sz * 0.33f, cy - sz * 0.13f);
+                    path.lineTo(cx - sz * 0.15f, cy - sz * 0.13f);
+                    path.lineTo(cx + sz * 0.03f, cy - sz * 0.30f);
+                    path.lineTo(cx + sz * 0.03f, cy + sz * 0.30f);
+                    path.lineTo(cx - sz * 0.15f, cy + sz * 0.13f);
+                    path.lineTo(cx - sz * 0.33f, cy + sz * 0.13f);
+                    path.close();
+                    c.drawPath(path, fillPaint);
+                    strokePaint.setStrokeWidth(sz * 0.082f);
+                    float w1 = sz * 0.17f;
+                    rf.set(cx + sz * 0.05f - w1, cy - w1, cx + sz * 0.05f + w1, cy + w1);
+                    c.drawArc(rf, -42f, 84f, false, strokePaint);
+                    float w2 = sz * 0.31f;
+                    rf.set(cx + sz * 0.05f - w2, cy - w2, cx + sz * 0.05f + w2, cy + w2);
+                    c.drawArc(rf, -42f, 84f, false, strokePaint);
+                    break;
+                }
+                case ICON_CC: {
+                    strokePaint.setStrokeWidth(sz * 0.082f);
+                    float w = sz * 0.80f;
+                    float h = sz * 0.56f;
+                    rf.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
+                    c.drawRoundRect(rf, sz * 0.12f, sz * 0.12f, strokePaint);
+                    textPaint.setTextSize(sz * 0.31f);
+                    Paint.FontMetrics fm = textPaint.getFontMetrics();
+                    c.drawText("CC", cx, cy - (fm.ascent + fm.descent) / 2f, textPaint);
+                    break;
+                }
+                case ICON_CHAPTERS: {
+                    strokePaint.setStrokeWidth(sz * 0.09f);
+                    float[] dys = { -sz * 0.23f, 0f, sz * 0.23f };
+                    for (float dy : dys) {
+                        c.drawCircle(cx - sz * 0.27f, cy + dy, sz * 0.052f, fillPaint);
+                        c.drawLine(cx - sz * 0.11f, cy + dy, cx + sz * 0.32f, cy + dy, strokePaint);
+                    }
+                    break;
+                }
+                case ICON_OPTIONS: {
+                    strokePaint.setStrokeWidth(sz * 0.082f);
+                    float[] dys = { -sz * 0.22f, 0f, sz * 0.22f };
+                    float[] kxs = { sz * 0.12f, -sz * 0.14f, sz * 0.06f };
+                    for (int i = 0; i < 3; i++) {
+                        c.drawLine(cx - sz * 0.32f, cy + dys[i], cx + sz * 0.32f, cy + dys[i], strokePaint);
+                        c.drawCircle(cx + kxs[i], cy + dys[i], sz * 0.092f, fillPaint);
+                    }
+                    break;
+                }
+            }
+        }
+
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(ColorFilter colorFilter) {}
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /** Custom Apple TV+ pure-white rounded capsule timeline scrubber with chapter cuts & focus glow. */
+    private static class CinemaTimelineView extends View {
+        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint bufPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint progPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint cutPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint thumbHaloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint focusBoxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rf = new RectF();
+
+        private float progressFrac = 0f;
+        private float bufferFrac = 0f;
+        private long durationMs = 0;
+        private final List<Chapter> chapters = new ArrayList<>();
+
+        CinemaTimelineView(Context ctx) {
+            super(ctx);
+            setFocusable(true);
+            trackPaint.setColor(Color.argb(58, 255, 255, 255));
+            bufPaint.setColor(Color.argb(92, 255, 255, 255));
+            progPaint.setColor(Color.argb(248, 255, 255, 255));
+            cutPaint.setColor(Color.argb(155, 0, 0, 0));
+            thumbHaloPaint.setColor(Color.argb(72, 255, 255, 255));
+            thumbPaint.setColor(Color.WHITE);
+            focusBoxPaint.setColor(Color.argb(34, 255, 255, 255));
+        }
+
+        void setState(long posMs, long bufMs, long durMs) {
+            this.durationMs = Math.max(0, durMs);
+            if (this.durationMs > 0) {
+                this.progressFrac = Math.max(0f, Math.min(1f, (float) posMs / (float) this.durationMs));
+                this.bufferFrac = Math.max(this.progressFrac, Math.min(1f, (float) bufMs / (float) this.durationMs));
+            } else {
+                this.progressFrac = 0f;
+                this.bufferFrac = 0f;
+            }
+            invalidate();
+        }
+
+        void setChapters(List<Chapter> list, long durMs) {
             chapters.clear();
             if (list != null) chapters.addAll(list);
-            durationMs = durMs;
+            if (durMs > 0) this.durationMs = durMs;
             invalidate();
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            if (durationMs <= 0 || chapters.size() <= 1) return;
+            float d = getResources().getDisplayMetrics().density;
             int w = getWidth();
             int h = getHeight();
-            int pad = (int) (14 * getResources().getDisplayMetrics().density);
-            int usable = Math.max(1, w - pad * 2);
-            float pipW = Math.max(2f, 2f * getResources().getDisplayMetrics().density);
-            float pipH = Math.max(4f, 6f * getResources().getDisplayMetrics().density);
-            float top = (h - pipH) / 2f;
-            for (Chapter ch : chapters) {
-                if (ch.startMs <= 2000 || ch.startMs >= durationMs - 2000) continue;
-                float frac = (float) ch.startMs / (float) durationMs;
-                float x = pad + usable * frac;
-                canvas.drawRect(x - pipW / 2f, top, x + pipW / 2f, top + pipH, paint);
+            if (w <= 0 || h <= 0) return;
+
+            boolean focused = isFocused();
+            float padX = 10f * d;
+            float usableW = Math.max(1f, w - padX * 2f);
+            float cy = h / 2f;
+            float barH = (focused ? 8.5f : 6f) * d;
+            float barR = barH / 2f;
+
+            if (focused) {
+                rf.set(0f, cy - 13f * d, w, cy + 13f * d);
+                canvas.drawRoundRect(rf, 13f * d, 13f * d, focusBoxPaint);
             }
+
+            // Base track
+            rf.set(padX, cy - barH / 2f, padX + usableW, cy + barH / 2f);
+            canvas.drawRoundRect(rf, barR, barR, trackPaint);
+
+            // Buffer fill
+            if (bufferFrac > 0f) {
+                rf.set(padX, cy - barH / 2f, padX + usableW * bufferFrac, cy + barH / 2f);
+                canvas.drawRoundRect(rf, barR, barR, bufPaint);
+            }
+
+            // Played progress fill (crisp Apple TV+ pure white)
+            if (progressFrac > 0f) {
+                rf.set(padX, cy - barH / 2f, padX + usableW * progressFrac, cy + barH / 2f);
+                canvas.drawRoundRect(rf, barR, barR, progPaint);
+            }
+
+            // Chapter divider cuts
+            if (durationMs > 0 && chapters.size() > 1) {
+                float cutW = 2.2f * d;
+                for (Chapter ch : chapters) {
+                    if (ch.startMs <= 2000 || ch.startMs >= durationMs - 2000) continue;
+                    float frac = (float) ch.startMs / (float) durationMs;
+                    float cx = padX + usableW * frac;
+                    canvas.drawRect(cx - cutW / 2f, cy - barH / 2f, cx + cutW / 2f, cy + barH / 2f, cutPaint);
+                }
+            }
+
+            // Thumb
+            float tx = padX + usableW * progressFrac;
+            if (focused) {
+                canvas.drawCircle(tx, cy, 13f * d, thumbHaloPaint);
+            }
+            canvas.drawCircle(tx, cy, (focused ? 9f : 7f) * d, thumbPaint);
+        }
+    }
+
+    /** Right-side frosted glass pill with crisp vector icon + short bold label. */
+    private static class GlassPillButton extends LinearLayout {
+        final VectorIconDrawable iconDrawable;
+        final TextView labelView;
+        private int activeIconTint = Color.WHITE;
+        private boolean activeHighlight = false;
+
+        GlassPillButton(Context ctx, int iconKind, String label, int dpPadH, int dpPadV, int dpIcon, int dpGap) {
+            super(ctx);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setFocusable(true);
+            setClickable(true);
+            setPadding(dpPadH, dpPadV, dpPadH, dpPadV);
+
+            iconDrawable = new VectorIconDrawable(iconKind, Color.WHITE);
+            ImageView iv = new ImageView(ctx);
+            iv.setImageDrawable(iconDrawable);
+            LayoutParams iLp = new LayoutParams(dpIcon, dpIcon);
+            iLp.setMargins(0, 0, dpGap, 0);
+            addView(iv, iLp);
+
+            labelView = new TextView(ctx);
+            labelView.setText(label);
+            labelView.setTextSize(13.5f);
+            labelView.setTypeface(Typeface.DEFAULT_BOLD);
+            labelView.setTextColor(Color.WHITE);
+            labelView.setSingleLine(true);
+            addView(labelView);
+
+            applyStyle(false);
+        }
+
+        void setLabel(String text) {
+            labelView.setText(text);
+        }
+
+        void setActiveState(boolean active, int tintColor) {
+            this.activeHighlight = active;
+            this.activeIconTint = active ? tintColor : Color.WHITE;
+            applyStyle(isFocused());
+        }
+
+        void applyStyle(boolean focused) {
+            float d = getResources().getDisplayMetrics().density;
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(999f * d);
+            if (focused) {
+                bg.setColor(Color.WHITE);
+                bg.setStroke(Math.round(1.5f * d), Color.WHITE);
+                labelView.setTextColor(Color.rgb(12, 14, 18));
+                iconDrawable.setColor(Color.rgb(12, 14, 18));
+            } else if (activeHighlight) {
+                bg.setColor(Color.argb(42, 115, 209, 255));
+                bg.setStroke(Math.round(1f * d), Color.argb(120, 115, 209, 255));
+                labelView.setTextColor(Color.WHITE);
+                iconDrawable.setColor(activeIconTint);
+            } else {
+                bg.setColor(Color.argb(36, 255, 255, 255));
+                bg.setStroke(Math.round(1f * d), Color.argb(62, 255, 255, 255));
+                labelView.setTextColor(Color.rgb(242, 244, 248));
+                iconDrawable.setColor(Color.argb(238, 255, 255, 255));
+            }
+            setBackground(bg);
         }
     }
 
@@ -178,7 +526,7 @@ public class NativePlayerController {
     private final ProgressBar bufferingSpinner;
     private final TextView scrubPill;
 
-    // Main OSD
+    // Option A Cinema Glass OSD
     private final FrameLayout osdRoot;
     private final TextView titleView;
     private final TextView subtitleView;
@@ -186,30 +534,35 @@ public class NativePlayerController {
     private final TextView endsAtView;
     private final TextView statsHudView;
 
-    private final LinearLayout seekRowBox;
+    private final CinemaTimelineView timelineView;
     private final TextView posView;
     private final TextView remView;
-    private final SeekBar seekBar;
-    private final ChapterTrackOverlay chapterOverlay;
 
-    private final Button playPauseBtn;
-    private final Button audioBtn;
-    private final Button subsBtn;
-    private final Button chaptersBtn;
-    private final Button optionsBtn;
-    private final Button prevBtn;
-    private final Button nextBtn;
+    // Circular transport buttons (left cluster)
+    private final ImageButton backBtn;
+    private final ImageButton prevBtn;
+    private final ImageButton back10Btn;
+    private final ImageButton playPauseBtn;
+    private final VectorIconDrawable playPauseIcon;
+    private final ImageButton fwd30Btn;
+    private final ImageButton nextBtn;
 
-    // Floating Skip Intro / Skip Credits pill
-    private final Button skipSegmentBtn;
+    // Frosted glass icon+label pills (right cluster)
+    private final GlassPillButton audioBtn;
+    private final GlassPillButton subsBtn;
+    private final GlassPillButton chaptersBtn;
+    private final GlassPillButton optionsBtn;
 
-    // Floating "Up Next" credits card
+    // Floating Skip Intro / Credits glass pill
+    private final GlassPillButton skipSegmentBtn;
+
+    // Floating "Up Next" cinema glass card
     private final LinearLayout upNextCard;
     private final TextView upNextTitleView;
     private final TextView upNextSubView;
     private final Button upNextPlayBtn;
 
-    // Custom dark TV side-panel (Audio / Subtitles / Chapters / Options)
+    // Custom dark Cinema Glass side-panel
     private final FrameLayout sidePanelBackdrop;
     private final TextView sidePanelTitle;
     private final LinearLayout sidePanelList;
@@ -239,7 +592,7 @@ public class NativePlayerController {
     // Playback options state
     private int speedIdx = 1; // 1.0x
     private int resizeIdx = 0; // Fit
-    private int subSizeIdx = 1; // Normal (loaded from prefs)
+    private int subSizeIdx = 1; // Normal (persisted)
     private boolean statsHudVisible = false;
 
     // Session & metadata
@@ -251,6 +604,7 @@ public class NativePlayerController {
     private String mediaSourceId = "";
     private String playSessionId = "";
     private String playMethod = "DirectPlay";
+    private String baseSubtitle = "";
     private String defaultAudioLang = "";
     private String defaultAudioLabel = "";
     private boolean hasNext = false;
@@ -308,84 +662,85 @@ public class NativePlayerController {
         playerView.setBackgroundColor(Color.BLACK);
         playerView.setKeepScreenOn(true);
         playerView.setResizeMode(RESIZE_MODES[resizeIdx]);
-        applySubtitleStyle();
+        applySubtitleStyle(false);
         container.addView(playerView, matchParent());
 
-        // 2. Buffering spinner
+        // 2. Minimal white buffering spinner
         bufferingSpinner = new ProgressBar(activity);
         bufferingSpinner.setIndeterminate(true);
         bufferingSpinner.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
         bufferingSpinner.setVisibility(View.GONE);
-        FrameLayout.LayoutParams spinLp = new FrameLayout.LayoutParams(dp(54), dp(54));
+        FrameLayout.LayoutParams spinLp = new FrameLayout.LayoutParams(dp(48), dp(48));
         spinLp.gravity = Gravity.CENTER;
         container.addView(bufferingSpinner, spinLp);
 
-        // 3. Stats for Nerds / Media Info HUD (top-left under topBar)
+        // 3. Media Info / Stats HUD (Cinema Glass)
         statsHudView = new TextView(activity);
-        statsHudView.setTextColor(Color.rgb(225, 232, 245));
+        statsHudView.setTextColor(Color.rgb(232, 236, 244));
         statsHudView.setTextSize(12);
         statsHudView.setTypeface(Typeface.MONOSPACE);
         statsHudView.setPadding(dp(14), dp(10), dp(14), dp(10));
         GradientDrawable hudBg = new GradientDrawable();
-        hudBg.setColor(Color.argb(195, 14, 16, 22));
-        hudBg.setStroke(dp(1), Color.argb(70, 255, 255, 255));
-        hudBg.setCornerRadius(dp(8));
+        hudBg.setColor(Color.argb(205, 14, 16, 22));
+        hudBg.setStroke(dp(1), Color.argb(60, 255, 255, 255));
+        hudBg.setCornerRadius(dp(12));
         statsHudView.setBackground(hudBg);
         statsHudView.setVisibility(View.GONE);
         FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hudLp.gravity = Gravity.TOP | Gravity.END;
-        hudLp.setMargins(dp(40), dp(96), dp(40), 0);
+        hudLp.setMargins(dp(42), dp(98), dp(42), 0);
         container.addView(statsHudView, hudLp);
 
-        // 4. Scrub preview pill (centered lower-middle above seek bar)
+        // 4. Live scrub callout pill (Cinema Glass)
         scrubPill = new TextView(activity);
         scrubPill.setTextColor(Color.WHITE);
-        scrubPill.setTextSize(19);
+        scrubPill.setTextSize(16);
         scrubPill.setTypeface(Typeface.DEFAULT_BOLD);
         scrubPill.setGravity(Gravity.CENTER);
-        scrubPill.setPadding(dp(22), dp(10), dp(22), dp(10));
+        scrubPill.setPadding(dp(20), dp(9), dp(20), dp(9));
         GradientDrawable scrubBg = new GradientDrawable();
-        scrubBg.setColor(Color.argb(215, 18, 20, 28));
-        scrubBg.setStroke(dp(1), Color.argb(95, 255, 255, 255));
+        scrubBg.setColor(Color.argb(218, 16, 18, 24));
+        scrubBg.setStroke(dp(1), Color.argb(85, 255, 255, 255));
         scrubBg.setCornerRadius(dp(999));
         scrubPill.setBackground(scrubBg);
         scrubPill.setVisibility(View.GONE);
         FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         pillLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        pillLp.setMargins(dp(24), 0, dp(24), dp(142));
+        pillLp.setMargins(dp(24), 0, dp(24), dp(132));
         container.addView(scrubPill, pillLp);
 
-        // 5. Native TV OSD overlay
+        // 5. Option A — Apple TV+ Minimal (Cinema Glass) OSD
         osdRoot = new FrameLayout(activity);
         osdRoot.setVisibility(View.GONE);
         osdRoot.setAlpha(0f);
 
-        // Top bar (title + subtitle on left; Ends-at clock + codec badge on right)
+        // Top cinema vignette bar
         LinearLayout topBar = new LinearLayout(activity);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(40), dp(28), dp(40), dp(42));
+        topBar.setPadding(dp(44), dp(30), dp(44), dp(48));
         topBar.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] { Color.argb(225, 0, 0, 0), Color.TRANSPARENT }));
+                new int[] { Color.argb(205, 0, 0, 0), Color.TRANSPARENT }));
 
         LinearLayout titleCol = new LinearLayout(activity);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleView = new TextView(activity);
         titleView.setTextColor(Color.WHITE);
-        titleView.setTextSize(25);
+        titleView.setTextSize(27);
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
         titleView.setSingleLine(true);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         titleCol.addView(titleView);
 
         subtitleView = new TextView(activity);
-        subtitleView.setTextColor(Color.rgb(200, 205, 215));
-        subtitleView.setTextSize(15);
+        subtitleView.setTextColor(Color.argb(210, 224, 228, 236));
+        subtitleView.setTextSize(14.5f);
         subtitleView.setSingleLine(true);
         subtitleView.setEllipsize(TextUtils.TruncateAt.END);
+        subtitleView.setPadding(0, dp(2), 0, 0);
         titleCol.addView(subtitleView);
 
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -397,19 +752,19 @@ public class NativePlayerController {
         rightInfo.setGravity(Gravity.END);
 
         badgeView = new TextView(activity);
-        badgeView.setTextColor(Color.rgb(235, 238, 245));
-        badgeView.setTextSize(12);
+        badgeView.setTextColor(Color.argb(242, 245, 247, 252));
+        badgeView.setTextSize(11.5f);
         badgeView.setTypeface(Typeface.DEFAULT_BOLD);
-        badgeView.setPadding(dp(12), dp(5), dp(12), dp(5));
+        badgeView.setPadding(dp(13), dp(5), dp(13), dp(5));
         GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setColor(Color.argb(175, 34, 38, 50));
-        badgeBg.setStroke(dp(1), Color.argb(95, 255, 255, 255));
+        badgeBg.setColor(Color.argb(34, 255, 255, 255));
+        badgeBg.setStroke(dp(1), Color.argb(62, 255, 255, 255));
         badgeBg.setCornerRadius(dp(999));
         badgeView.setBackground(badgeBg);
         rightInfo.addView(badgeView);
 
         endsAtView = new TextView(activity);
-        endsAtView.setTextColor(Color.rgb(195, 202, 215));
+        endsAtView.setTextColor(Color.argb(200, 212, 218, 230));
         endsAtView.setTextSize(13);
         endsAtView.setPadding(0, dp(6), dp(2), 0);
         rightInfo.addView(endsAtView);
@@ -421,101 +776,104 @@ public class NativePlayerController {
         topLp.gravity = Gravity.TOP;
         osdRoot.addView(topBar, topLp);
 
-        // Bottom bar (interactive seek bar + frosted pill controls)
+        // Bottom cinema dock (capsule scrubber + timestamps + split circular/pill bar)
         LinearLayout bottomBar = new LinearLayout(activity);
         bottomBar.setOrientation(LinearLayout.VERTICAL);
-        bottomBar.setPadding(dp(40), dp(42), dp(40), dp(26));
+        bottomBar.setPadding(dp(44), dp(48), dp(44), dp(26));
         bottomBar.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.BOTTOM_TOP,
-                new int[] { Color.argb(238, 0, 0, 0), Color.TRANSPARENT }));
+                new int[] { Color.argb(232, 0, 0, 0), Color.argb(150, 0, 0, 0), Color.TRANSPARENT }));
 
-        seekRowBox = new LinearLayout(activity);
-        seekRowBox.setOrientation(LinearLayout.HORIZONTAL);
-        seekRowBox.setGravity(Gravity.CENTER_VERTICAL);
-        seekRowBox.setPadding(dp(12), dp(6), dp(12), dp(6));
-        styleSeekRow(false);
+        timelineView = new CinemaTimelineView(activity);
+        timelineView.setOnFocusChangeListener((v, hasFocus) -> {
+            v.invalidate();
+            if (hasFocus) scheduleOsdHide();
+        });
+        LinearLayout.LayoutParams tlLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(30));
+        bottomBar.addView(timelineView, tlLp);
+
+        // Clean elapsed (left) / remaining (right) row directly under scrubber
+        LinearLayout timeRow = new LinearLayout(activity);
+        timeRow.setOrientation(LinearLayout.HORIZONTAL);
+        timeRow.setPadding(dp(10), dp(1), dp(10), dp(12));
 
         posView = new TextView(activity);
         posView.setTextColor(Color.WHITE);
-        posView.setTextSize(14);
+        posView.setTextSize(13);
         posView.setTypeface(Typeface.DEFAULT_BOLD);
         posView.setText("0:00");
-        seekRowBox.addView(posView);
-
-        FrameLayout seekStack = new FrameLayout(activity);
-        seekBar = new SeekBar(activity);
-        seekBar.setMax(1000);
-        seekBar.setFocusable(true);
-        seekBar.setProgressTintList(ColorStateList.valueOf(Color.rgb(229, 9, 20)));
-        seekBar.setProgressBackgroundTintList(ColorStateList.valueOf(Color.argb(95, 255, 255, 255)));
-        seekBar.setSecondaryProgressTintList(ColorStateList.valueOf(Color.argb(150, 255, 255, 255)));
-        seekBar.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
-        seekBar.setOnFocusChangeListener((v, hasFocus) -> {
-            styleSeekRow(hasFocus);
-            if (hasFocus) scheduleOsdHide();
-        });
-        seekStack.addView(seekBar, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
-
-        chapterOverlay = new ChapterTrackOverlay(activity);
-        seekStack.addView(chapterOverlay, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(18), Gravity.CENTER_VERTICAL));
-
-        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        sbLp.setMargins(dp(12), 0, dp(12), 0);
-        seekRowBox.addView(seekStack, sbLp);
+        timeRow.addView(posView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         remView = new TextView(activity);
-        remView.setTextColor(Color.rgb(205, 210, 220));
-        remView.setTextSize(14);
+        remView.setTextColor(Color.argb(196, 215, 220, 232));
+        remView.setTextSize(13);
+        remView.setGravity(Gravity.END);
         remView.setText("--:--");
-        seekRowBox.addView(remView);
+        timeRow.addView(remView);
+        bottomBar.addView(timeRow);
 
-        bottomBar.addView(seekRowBox);
+        // Split control bar: Left circular transport icons + spacer + Right glass labeled pills
+        LinearLayout ctrlRow = new LinearLayout(activity);
+        ctrlRow.setOrientation(LinearLayout.HORIZONTAL);
+        ctrlRow.setGravity(Gravity.CENTER_VERTICAL);
+        ctrlRow.setClipChildren(false);
+        ctrlRow.setClipToPadding(false);
 
-        LinearLayout btnRow = new LinearLayout(activity);
-        btnRow.setOrientation(LinearLayout.HORIZONTAL);
-        btnRow.setGravity(Gravity.CENTER_VERTICAL);
-        btnRow.setPadding(0, dp(14), 0, 0);
+        backBtn = makeCircleButton(ICON_BACK, false, v -> stop(false));
+        ctrlRow.addView(backBtn);
 
-        playPauseBtn = makeOsdButton("\u23F8  Pause", v -> togglePlayPause());
-        btnRow.addView(playPauseBtn);
-        btnRow.addView(makeOsdButton("\u21BA 10s", v -> queueRelativeSeek(-SEEK_BACK_MS, true)));
-        btnRow.addView(makeOsdButton("\u21BB 30s", v -> queueRelativeSeek(SEEK_FWD_MS, true)));
-        audioBtn = makeOsdButton("\u266A  Audio", v -> openTrackPanel(C.TRACK_TYPE_AUDIO, "Audio Track", v));
-        btnRow.addView(audioBtn);
-        subsBtn = makeOsdButton("CC  Off", v -> openTrackPanel(C.TRACK_TYPE_TEXT, "Subtitles", v));
-        btnRow.addView(subsBtn);
-        chaptersBtn = makeOsdButton("\u2630  Chapters", v -> openChaptersPanel(v));
-        chaptersBtn.setVisibility(View.GONE);
-        btnRow.addView(chaptersBtn);
-        optionsBtn = makeOsdButton("\u2699  Options", v -> openOptionsPanel(v));
-        btnRow.addView(optionsBtn);
-        prevBtn = makeOsdButton("\u23EE  Prev", v -> {
+        prevBtn = makeCircleButton(ICON_PREV, false, v -> {
             stop(false);
             if (listener != null) listener.onPrevRequested();
         });
         prevBtn.setVisibility(View.GONE);
-        btnRow.addView(prevBtn);
-        nextBtn = makeOsdButton("\u23ED  Next", v -> {
+        ctrlRow.addView(prevBtn);
+
+        back10Btn = makeCircleButton(ICON_SKIP_BACK_10, false, v -> queueRelativeSeek(-SEEK_BACK_MS, true));
+        ctrlRow.addView(back10Btn);
+
+        playPauseIcon = new VectorIconDrawable(ICON_PAUSE, Color.WHITE);
+        playPauseBtn = makeCircleButtonWithDrawable(playPauseIcon, true, v -> togglePlayPause());
+        ctrlRow.addView(playPauseBtn);
+
+        fwd30Btn = makeCircleButton(ICON_SKIP_FWD_30, false, v -> queueRelativeSeek(SEEK_FWD_MS, true));
+        ctrlRow.addView(fwd30Btn);
+
+        nextBtn = makeCircleButton(ICON_NEXT, false, v -> {
             stop(false);
             if (listener != null) listener.onNextRequested();
         });
         nextBtn.setVisibility(View.GONE);
-        btnRow.addView(nextBtn);
-        btnRow.addView(makeOsdButton("\u25A0  Stop", v -> stop(false)));
+        ctrlRow.addView(nextBtn);
 
-        bottomBar.addView(btnRow);
+        // Flexible spacer pushing utility pills to the right (Option A layout)
+        View spacer = new View(activity);
+        ctrlRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        audioBtn = makeGlassPill(ICON_AUDIO, "Audio", v -> openTrackPanel(C.TRACK_TYPE_AUDIO, "Audio Track", v));
+        ctrlRow.addView(audioBtn);
+
+        subsBtn = makeGlassPill(ICON_CC, "Off", v -> openTrackPanel(C.TRACK_TYPE_TEXT, "Subtitles", v));
+        ctrlRow.addView(subsBtn);
+
+        chaptersBtn = makeGlassPill(ICON_CHAPTERS, "Chapters", v -> openChaptersPanel(v));
+        chaptersBtn.setVisibility(View.GONE);
+        ctrlRow.addView(chaptersBtn);
+
+        optionsBtn = makeGlassPill(ICON_OPTIONS, "Options", v -> openOptionsPanel(v));
+        ctrlRow.addView(optionsBtn);
+
+        bottomBar.addView(ctrlRow);
 
         FrameLayout.LayoutParams botLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         botLp.gravity = Gravity.BOTTOM;
         osdRoot.addView(bottomBar, botLp);
-
         container.addView(osdRoot, matchParent());
 
-        // 6. Floating "Skip Intro / Skip Credits" pill (bottom-right)
-        skipSegmentBtn = makeOsdButton("Skip Intro  \u23ED", v -> skipActiveSegment());
+        // 6. Floating "Skip Intro / Skip Credits" Cinema Glass pill
+        skipSegmentBtn = makeGlassPill(ICON_NEXT, "Skip Intro", v -> skipActiveSegment());
         skipSegmentBtn.setVisibility(View.GONE);
         FrameLayout.LayoutParams skipLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -523,23 +881,23 @@ public class NativePlayerController {
         skipLp.setMargins(0, 0, dp(44), dp(148));
         container.addView(skipSegmentBtn, skipLp);
 
-        // 7. Floating "Up Next" credits card (bottom-right)
+        // 7. Floating "Up Next" Cinema Glass card
         upNextCard = new LinearLayout(activity);
         upNextCard.setOrientation(LinearLayout.VERTICAL);
         upNextCard.setPadding(dp(22), dp(16), dp(22), dp(16));
         GradientDrawable upBg = new GradientDrawable();
-        upBg.setColor(Color.argb(228, 20, 22, 30));
-        upBg.setStroke(dp(1), Color.argb(95, 255, 255, 255));
-        upBg.setCornerRadius(dp(12));
+        upBg.setColor(Color.argb(226, 16, 18, 24));
+        upBg.setStroke(dp(1), Color.argb(72, 255, 255, 255));
+        upBg.setCornerRadius(dp(16));
         upNextCard.setBackground(upBg);
         upNextCard.setVisibility(View.GONE);
 
         TextView upLabel = new TextView(activity);
         upLabel.setText("UP NEXT");
-        upLabel.setTextColor(Color.rgb(165, 198, 238));
+        upLabel.setTextColor(Color.argb(185, 210, 218, 232));
         upLabel.setTextSize(11);
         upLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        upLabel.setLetterSpacing(0.12f);
+        upLabel.setLetterSpacing(0.14f);
         upNextCard.addView(upLabel);
 
         upNextTitleView = new TextView(activity);
@@ -563,12 +921,12 @@ public class NativePlayerController {
         LinearLayout upBtns = new LinearLayout(activity);
         upBtns.setOrientation(LinearLayout.HORIZONTAL);
         upBtns.setPadding(0, dp(12), 0, 0);
-        upNextPlayBtn = makeOsdButton("\u25B6  Play Next", v -> {
+        upNextPlayBtn = makeDialogPillButton("Play Next", v -> {
             stop(false);
             if (listener != null) listener.onNextRequested();
         });
         upBtns.addView(upNextPlayBtn);
-        upBtns.addView(makeOsdButton("Dismiss", v -> {
+        upBtns.addView(makeDialogPillButton("Dismiss", v -> {
             upNextDismissed = true;
             upNextCard.setVisibility(View.GONE);
         }));
@@ -580,26 +938,26 @@ public class NativePlayerController {
         upLp.setMargins(0, 0, dp(44), dp(148));
         container.addView(upNextCard, upLp);
 
-        // 8. Custom sleek dark TV side-panel (replaces AlertDialog)
+        // 8. Custom Apple TV+ Cinema Glass side-panel
         sidePanelBackdrop = new FrameLayout(activity);
-        sidePanelBackdrop.setBackgroundColor(Color.argb(145, 0, 0, 0));
+        sidePanelBackdrop.setBackgroundColor(Color.argb(130, 0, 0, 0));
         sidePanelBackdrop.setVisibility(View.GONE);
         sidePanelBackdrop.setClickable(true);
 
         LinearLayout sidePanel = new LinearLayout(activity);
         sidePanel.setOrientation(LinearLayout.VERTICAL);
-        sidePanel.setPadding(dp(26), dp(28), dp(26), dp(28));
+        sidePanel.setPadding(dp(26), dp(28), dp(26), dp(26));
         GradientDrawable spBg = new GradientDrawable();
-        spBg.setColor(Color.argb(242, 18, 20, 28));
-        spBg.setStroke(dp(1), Color.argb(65, 255, 255, 255));
-        spBg.setCornerRadius(dp(16));
+        spBg.setColor(Color.argb(238, 16, 18, 24));
+        spBg.setStroke(dp(1), Color.argb(56, 255, 255, 255));
+        spBg.setCornerRadius(dp(20));
         sidePanel.setBackground(spBg);
 
         sidePanelTitle = new TextView(activity);
         sidePanelTitle.setTextColor(Color.WHITE);
         sidePanelTitle.setTextSize(21);
         sidePanelTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        sidePanelTitle.setPadding(dp(6), 0, dp(6), dp(14));
+        sidePanelTitle.setPadding(dp(8), 0, dp(8), dp(14));
         sidePanel.addView(sidePanelTitle);
 
         ScrollView scroll = new ScrollView(activity);
@@ -611,7 +969,7 @@ public class NativePlayerController {
         sidePanel.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        FrameLayout.LayoutParams spLp = new FrameLayout.LayoutParams(dp(400), ViewGroup.LayoutParams.MATCH_PARENT);
+        FrameLayout.LayoutParams spLp = new FrameLayout.LayoutParams(dp(390), ViewGroup.LayoutParams.MATCH_PARENT);
         spLp.gravity = Gravity.END;
         spLp.setMargins(0, dp(24), dp(24), dp(24));
         sidePanelBackdrop.addView(sidePanel, spLp);
@@ -621,7 +979,7 @@ public class NativePlayerController {
         errorOverlay = new LinearLayout(activity);
         errorOverlay.setOrientation(LinearLayout.VERTICAL);
         errorOverlay.setGravity(Gravity.CENTER);
-        errorOverlay.setBackgroundColor(Color.argb(220, 10, 11, 16));
+        errorOverlay.setBackgroundColor(Color.argb(228, 10, 11, 16));
         errorOverlay.setPadding(dp(48), dp(36), dp(48), dp(36));
         errorOverlay.setVisibility(View.GONE);
 
@@ -642,9 +1000,9 @@ public class NativePlayerController {
         LinearLayout errBtns = new LinearLayout(activity);
         errBtns.setOrientation(LinearLayout.HORIZONTAL);
         errBtns.setGravity(Gravity.CENTER);
-        errorRetryBtn = makeOsdButton("\u21BB  Retry", v -> retryPlayback());
+        errorRetryBtn = makeDialogPillButton("Retry", v -> retryPlayback());
         errBtns.addView(errorRetryBtn);
-        errBtns.addView(makeOsdButton("Exit Player", v -> stop(false)));
+        errBtns.addView(makeDialogPillButton("Exit Player", v -> stop(false)));
         errorOverlay.addView(errBtns);
         container.addView(errorOverlay, matchParent());
     }
@@ -670,7 +1028,7 @@ public class NativePlayerController {
             playMethod = o.optString("playMethod", "DirectPlay");
 
             String title = o.optString("title", "");
-            String sub = o.optString("subtitle", "");
+            baseSubtitle = o.optString("subtitle", "");
             String badge = o.optString("badge", playMethod);
             long startMs = o.optLong("startPositionMs", 0);
             int defSubIdx = o.optInt("defaultSubtitleIndex", -1);
@@ -696,7 +1054,7 @@ public class NativePlayerController {
             activeSegment = null;
             upNextDismissed = false;
             appliedDefaultAudio = false;
-            speedIdx = 1; // reset speed to 1.0x for new title
+            speedIdx = 1;
             lastKnownPositionMs = startMs;
 
             releasePlayer();
@@ -750,8 +1108,7 @@ public class NativePlayerController {
             }
 
             titleView.setText(title);
-            subtitleView.setText(sub);
-            subtitleView.setVisibility(sub.isEmpty() ? View.GONE : View.VISIBLE);
+            updateHeaderSubtitle(startMs);
             badgeView.setText(badge);
             chaptersBtn.setVisibility(chapters.size() > 1 ? View.VISIBLE : View.GONE);
             prevBtn.setVisibility(hasPrev ? View.VISIBLE : View.GONE);
@@ -783,7 +1140,7 @@ public class NativePlayerController {
                 public void onPlaybackStateChanged(int state) {
                     bufferingSpinner.setVisibility(state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
                     if (state == Player.STATE_READY) {
-                        chapterOverlay.setData(chapters, Math.max(0, player.getDuration()));
+                        timelineView.setChapters(chapters, Math.max(0, player.getDuration()));
                         if (!reportedStart) {
                             reportedStart = true;
                             lastReportTime = System.currentTimeMillis();
@@ -805,7 +1162,7 @@ public class NativePlayerController {
 
                 @Override
                 public void onIsPlayingChanged(boolean isPlaying) {
-                    playPauseBtn.setText(isPlaying ? "\u23F8  Pause" : "\u25B6  Play");
+                    playPauseIcon.setKind(isPlaying ? ICON_PAUSE : ICON_PLAY);
                     if (reportedStart) {
                         reportSession("Sessions/Playing/Progress", isPlaying ? "Unpause" : "Pause");
                     }
@@ -849,6 +1206,7 @@ public class NativePlayerController {
         }
         active = false;
         osdVisible = false;
+        applySubtitleStyle(false);
         osdRoot.animate().cancel();
         osdRoot.setVisibility(View.GONE);
         bufferingSpinner.setVisibility(View.GONE);
@@ -881,7 +1239,6 @@ public class NativePlayerController {
         int code = event.getKeyCode();
         int action = event.getAction();
 
-        // Error overlay active
         if (errorOverlay.getVisibility() == View.VISIBLE) {
             if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
                 if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) stop(false);
@@ -890,7 +1247,6 @@ public class NativePlayerController {
             return false;
         }
 
-        // Custom side-panel active (Audio / Subtitles / Chapters / Options)
         if (isSidePanelOpen()) {
             if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
                 if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) closeSidePanel();
@@ -899,7 +1255,6 @@ public class NativePlayerController {
             return false;
         }
 
-        // Back / Escape
         if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
             if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 if (scrubbing) {
@@ -915,7 +1270,6 @@ public class NativePlayerController {
             return true;
         }
 
-        // Dedicated media keys
         if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
             if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 togglePlayPause();
@@ -964,7 +1318,6 @@ public class NativePlayerController {
             return true;
         }
 
-        // OSD hidden: fast remote shortcuts
         if (!osdVisible) {
             if (action == KeyEvent.ACTION_DOWN) {
                 if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
@@ -1001,8 +1354,8 @@ public class NativePlayerController {
                     || code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN;
         }
 
-        // OSD is visible: handle direct SeekBar scrubbing when focused
-        if (seekBar.hasFocus()) {
+        // OSD is visible: direct capsule timeline scrubbing when focused
+        if (timelineView.hasFocus()) {
             if (action == KeyEvent.ACTION_DOWN) {
                 if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
                     queueRelativeSeek(-SEEK_BACK_MS, false);
@@ -1033,7 +1386,6 @@ public class NativePlayerController {
             }
         }
 
-        // Normal OSD button focus navigation
         if (action == KeyEvent.ACTION_DOWN) {
             scheduleOsdHide();
         }
@@ -1058,7 +1410,6 @@ public class NativePlayerController {
             lastSeekDir = dir;
             lastSeekInputTime = now;
 
-            // Progressive seek acceleration on rapid/held taps
             if (seekRepeatCount >= 14) step = dir * 120_000L;
             else if (seekRepeatCount >= 8) step = dir * 60_000L;
             else if (seekRepeatCount >= 3) step = dir * 30_000L;
@@ -1125,7 +1476,7 @@ public class NativePlayerController {
         String sign = deltaMs >= 0 ? "+" : "-";
         String deltaStr = formatDelta(Math.abs(deltaMs));
         String chName = chapterNameAt(targetMs);
-        String text = sign + deltaStr + "   \u2022   " + formatTime(targetMs)
+        String text = sign + deltaStr + "   \u00b7   " + formatTime(targetMs)
                 + (chName != null && !chName.isEmpty() ? "   \u00b7   " + chName : "");
         scrubPill.animate().cancel();
         scrubPill.setText(text);
@@ -1152,6 +1503,7 @@ public class NativePlayerController {
 
     private void showOsd() {
         osdVisible = true;
+        applySubtitleStyle(true);
         osdRoot.animate().cancel();
         if (osdRoot.getVisibility() != View.VISIBLE) {
             osdRoot.setAlpha(0f);
@@ -1160,7 +1512,7 @@ public class NativePlayerController {
         osdRoot.animate().alpha(1f).setDuration(180).start();
         updateProgressUi(scrubbing && pendingSeekMs >= 0 ? pendingSeekMs
                 : (player != null ? Math.max(0, player.getCurrentPosition()) : 0));
-        if (!seekBar.hasFocus()) {
+        if (!timelineView.hasFocus()) {
             playPauseBtn.requestFocus();
         }
         scheduleOsdHide();
@@ -1169,6 +1521,7 @@ public class NativePlayerController {
     private void hideOsd() {
         osdVisible = false;
         ui.removeCallbacks(hideOsdTask);
+        applySubtitleStyle(false);
         osdRoot.animate().cancel();
         osdRoot.animate().alpha(0f).setDuration(160).withEndAction(() -> {
             if (!osdVisible) osdRoot.setVisibility(View.GONE);
@@ -1182,19 +1535,29 @@ public class NativePlayerController {
         }
     }
 
+    private void updateHeaderSubtitle(long posMs) {
+        String chName = chapterNameAt(posMs);
+        String combined = baseSubtitle;
+        if (chName != null && !chName.isEmpty()) {
+            combined = combined.isEmpty() ? chName : (combined + "  \u00b7  " + chName);
+        }
+        subtitleView.setText(combined);
+        subtitleView.setVisibility(combined.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
     private void updateProgressUi(long pos) {
         if (player == null) return;
         long dur = Math.max(0, player.getDuration());
+        long buf = Math.max(pos, player.getBufferedPosition());
+        timelineView.setState(pos, buf, dur);
         posView.setText(formatTime(pos));
+        updateHeaderSubtitle(pos);
         if (dur > 0) {
             long rem = Math.max(0, dur - pos);
-            remView.setText("-" + formatTime(rem) + " / " + formatTime(dur));
+            remView.setText("-" + formatTime(rem));
             float speed = SPEED_STEPS[speedIdx];
             long realRemMs = (long) (rem / Math.max(0.25f, speed));
             endsAtView.setText("Ends at " + endsAtFormat.format(new Date(System.currentTimeMillis() + realRemMs)));
-            seekBar.setProgress((int) Math.min(1000, (pos * 1000) / dur));
-            long buf = Math.max(pos, player.getBufferedPosition());
-            seekBar.setSecondaryProgress((int) Math.min(1000, (buf * 1000) / dur));
         } else {
             remView.setText("--:--");
             endsAtView.setText("");
@@ -1209,7 +1572,6 @@ public class NativePlayerController {
         }
         long dur = Math.max(0, player.getDuration());
 
-        // Check active MediaSegment (Intro / Outro)
         MediaSegment matched = null;
         for (MediaSegment seg : segments) {
             if (posMs >= seg.startMs && posMs < seg.endMs - 1500) {
@@ -1219,7 +1581,6 @@ public class NativePlayerController {
         }
         activeSegment = matched;
 
-        // Check Up Next window (last 25s or during Outro when next episode exists)
         boolean inOutro = matched != null && "Outro".equalsIgnoreCase(matched.type);
         boolean nearEnd = dur > 60_000 && (dur - posMs) <= UP_NEXT_LEAD_MS && (dur - posMs) > 1000;
         boolean showUpNext = hasNext && !upNextDismissed && (nearEnd || inOutro);
@@ -1231,12 +1592,11 @@ public class NativePlayerController {
                 if (!osdVisible) upNextPlayBtn.requestFocus();
             }
             long secsLeft = Math.max(1, (dur - posMs) / 1000);
-            upNextPlayBtn.setText("\u25B6  Play Next (" + secsLeft + "s)");
+            upNextPlayBtn.setText("Play Next (" + secsLeft + "s)");
         } else {
             upNextCard.setVisibility(View.GONE);
             if (matched != null) {
-                String label = "Outro".equalsIgnoreCase(matched.type) ? "Skip Credits  \u23ED" : "Skip Intro  \u23ED";
-                skipSegmentBtn.setText(label);
+                skipSegmentBtn.setLabel("Outro".equalsIgnoreCase(matched.type) ? "Skip Credits" : "Skip Intro");
                 skipSegmentBtn.setVisibility(View.VISIBLE);
             } else {
                 skipSegmentBtn.setVisibility(View.GONE);
@@ -1273,14 +1633,13 @@ public class NativePlayerController {
             String ch = af.channelCount == 6 ? "5.1" : af.channelCount == 8 ? "7.1" : (af.channelCount > 0 ? af.channelCount + "ch" : "");
             aStr = (codec + " " + ch).trim();
         }
-        String text = "Method: " + playMethod + "\n"
+        statsHudView.setText("Method: " + playMethod + "\n"
                 + "Video : " + vStr + "\n"
                 + "Audio : " + aStr + "\n"
-                + "Buffer: " + bufAheadSec + "s  |  Speed: " + SPEED_STEPS[speedIdx] + "x";
-        statsHudView.setText(text);
+                + "Buffer: " + bufAheadSec + "s  |  Speed: " + SPEED_STEPS[speedIdx] + "x");
     }
 
-    // ----- custom dark TV side-panel (Audio / Subtitles / Chapters / Options) -----
+    // ----- custom dark Cinema Glass side-panel -----
 
     private boolean isSidePanelOpen() {
         return sidePanelBackdrop.getVisibility() == View.VISIBLE;
@@ -1330,17 +1689,17 @@ public class NativePlayerController {
 
     private void styleSidePanelItem(Button b, boolean selected, boolean focused) {
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(10));
+        bg.setCornerRadius(dp(12));
         if (focused) {
             bg.setColor(Color.WHITE);
-            b.setTextColor(Color.BLACK);
+            b.setTextColor(Color.rgb(12, 14, 18));
         } else if (selected) {
-            bg.setColor(Color.argb(145, 70, 78, 104));
-            bg.setStroke(dp(1), Color.argb(110, 170, 200, 245));
+            bg.setColor(Color.argb(42, 255, 255, 255));
+            bg.setStroke(dp(1), Color.argb(85, 255, 255, 255));
             b.setTextColor(Color.WHITE);
         } else {
-            bg.setColor(Color.argb(100, 36, 40, 52));
-            b.setTextColor(Color.rgb(225, 228, 238));
+            bg.setColor(Color.argb(20, 255, 255, 255));
+            b.setTextColor(Color.rgb(226, 230, 238));
         }
         b.setBackground(bg);
     }
@@ -1444,7 +1803,7 @@ public class NativePlayerController {
         addSidePanelItem("Subtitle Size:  " + SUB_SIZE_LABELS[subSizeIdx], subSizeIdx != 1, false, v -> {
             subSizeIdx = (subSizeIdx + 1) % SUB_SIZE_MULTS.length;
             activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_SUB_SCALE, subSizeIdx).apply();
-            applySubtitleStyle();
+            applySubtitleStyle(osdVisible);
             openOptionsPanel(returnFocus);
         });
         addSidePanelItem("Media Info HUD:  " + (statsHudVisible ? "On" : "Off"), statsHudVisible, false, v -> {
@@ -1457,7 +1816,7 @@ public class NativePlayerController {
 
     // ----- track & subtitle helpers -----
 
-    private void applySubtitleStyle() {
+    private void applySubtitleStyle(boolean liftForOsd) {
         SubtitleView subView = playerView.getSubtitleView();
         if (subView != null) {
             subView.setStyle(new CaptionStyleCompat(
@@ -1468,6 +1827,7 @@ public class NativePlayerController {
                     Color.argb(230, 0, 0, 0),
                     Typeface.SANS_SERIF));
             subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SUB_SIZE_MULTS[subSizeIdx]);
+            subView.setBottomPaddingFraction(liftForOsd ? 0.25f : SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION);
         }
     }
 
@@ -1498,12 +1858,9 @@ public class NativePlayerController {
     }
 
     private void updateSubtitleButtonLabel() {
-        if (player == null) {
-            subsBtn.setText("CC  Off");
-            return;
-        }
-        if (player.getTrackSelectionParameters().disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) {
-            subsBtn.setText("CC  Off");
+        if (player == null || player.getTrackSelectionParameters().disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) {
+            subsBtn.setLabel("Off");
+            subsBtn.setActiveState(false, Color.WHITE);
             return;
         }
         Tracks tracks = player.getCurrentTracks();
@@ -1516,12 +1873,14 @@ public class NativePlayerController {
                             ? f.language.toUpperCase(Locale.US)
                             : "On";
                     if (code.length() > 3) code = code.substring(0, 3);
-                    subsBtn.setText("CC  " + code);
+                    subsBtn.setLabel(code);
+                    subsBtn.setActiveState(true, ACCENT_SKY);
                     return;
                 }
             }
         }
-        subsBtn.setText("CC  Off");
+        subsBtn.setLabel("Off");
+        subsBtn.setActiveState(false, Color.WHITE);
     }
 
     private String chapterNameAt(long posMs) {
@@ -1682,57 +2041,102 @@ public class NativePlayerController {
         }
     }
 
-    // ----- UI styling helpers -----
+    // ----- Option A Cinema Glass UI factories -----
 
-    private void styleSeekRow(boolean focused) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(999));
-        if (focused) {
-            bg.setColor(Color.argb(120, 255, 255, 255));
-            bg.setStroke(dp(2), Color.WHITE);
-        } else {
-            bg.setColor(Color.TRANSPARENT);
-        }
-        seekRowBox.setBackground(bg);
+    private ImageButton makeCircleButton(int iconKind, boolean hero, View.OnClickListener click) {
+        return makeCircleButtonWithDrawable(new VectorIconDrawable(iconKind, Color.WHITE), hero, click);
     }
 
-    private Button makeOsdButton(String label, View.OnClickListener click) {
-        Button b = new Button(activity);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextSize(14);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setPadding(dp(16), dp(8), dp(16), dp(8));
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
-        styleOsdButton(b, false);
+    private ImageButton makeCircleButtonWithDrawable(VectorIconDrawable icon, boolean hero, View.OnClickListener click) {
+        ImageButton b = new ImageButton(activity);
+        int size = dp(hero ? 50 : 42);
+        int pad = dp(hero ? 11 : 9);
+        b.setPadding(pad, pad, pad, pad);
+        b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        b.setImageDrawable(icon);
+        b.setFocusable(true);
+        b.setClickable(true);
+        styleCircleButton(b, icon, false);
         b.setOnFocusChangeListener((v, hasFocus) -> {
-            styleOsdButton(b, hasFocus);
-            v.animate().scaleX(hasFocus ? 1.07f : 1.0f).scaleY(hasFocus ? 1.07f : 1.0f).setDuration(90).start();
+            styleCircleButton(b, icon, hasFocus);
+            v.animate().scaleX(hasFocus ? 1.12f : 1.0f).scaleY(hasFocus ? 1.12f : 1.0f).setDuration(90).start();
             if (hasFocus) scheduleOsdHide();
         });
         b.setOnClickListener(v -> {
             scheduleOsdHide();
             click.onClick(v);
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, 0, dp(8), 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+        lp.setMargins(0, 0, dp(10), 0);
         b.setLayoutParams(lp);
         return b;
     }
 
-    private void styleOsdButton(Button b, boolean focused) {
+    private void styleCircleButton(ImageButton b, VectorIconDrawable icon, boolean focused) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        if (focused) {
+            bg.setColor(Color.WHITE);
+            bg.setStroke(dp(1), Color.WHITE);
+            icon.setColor(Color.rgb(12, 14, 18));
+        } else {
+            bg.setColor(Color.argb(36, 255, 255, 255));
+            bg.setStroke(dp(1), Color.argb(62, 255, 255, 255));
+            icon.setColor(Color.argb(242, 255, 255, 255));
+        }
+        b.setBackground(bg);
+    }
+
+    private GlassPillButton makeGlassPill(int iconKind, String label, View.OnClickListener click) {
+        GlassPillButton p = new GlassPillButton(activity, iconKind, label, dp(15), dp(9), dp(18), dp(7));
+        p.setOnFocusChangeListener((v, hasFocus) -> {
+            p.applyStyle(hasFocus);
+            v.animate().scaleX(hasFocus ? 1.07f : 1.0f).scaleY(hasFocus ? 1.07f : 1.0f).setDuration(90).start();
+            if (hasFocus) scheduleOsdHide();
+        });
+        p.setOnClickListener(v -> {
+            scheduleOsdHide();
+            click.onClick(v);
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(8), 0, 0, 0);
+        p.setLayoutParams(lp);
+        return p;
+    }
+
+    private Button makeDialogPillButton(String label, View.OnClickListener click) {
+        Button b = new Button(activity);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(14);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setPadding(dp(18), dp(9), dp(18), dp(9));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        styleDialogPill(b, false);
+        b.setOnFocusChangeListener((v, hasFocus) -> {
+            styleDialogPill(b, hasFocus);
+            v.animate().scaleX(hasFocus ? 1.06f : 1.0f).scaleY(hasFocus ? 1.06f : 1.0f).setDuration(90).start();
+        });
+        b.setOnClickListener(click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, dp(10), 0);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void styleDialogPill(Button b, boolean focused) {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(999));
         if (focused) {
             bg.setColor(Color.WHITE);
-            bg.setStroke(dp(2), Color.WHITE);
-            b.setTextColor(Color.BLACK);
+            b.setTextColor(Color.rgb(12, 14, 18));
         } else {
-            bg.setColor(Color.argb(165, 34, 37, 48));
+            bg.setColor(Color.argb(38, 255, 255, 255));
             bg.setStroke(dp(1), Color.argb(65, 255, 255, 255));
             b.setTextColor(Color.WHITE);
         }

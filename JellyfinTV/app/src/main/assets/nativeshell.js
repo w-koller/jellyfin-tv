@@ -5,7 +5,7 @@
   window.__jellyfinTvShell = true;
 
   var host = window.JellyfinTvHost;
-  var info = { deviceId: 'jellyfintv', deviceName: 'Jellyfin TV+', appName: 'Jellyfin TV+', appVersion: '2.2', nativePlayer: true };
+  var info = { deviceId: 'jellyfintv', deviceName: 'Jellyfin TV+', appName: 'Jellyfin TV+', appVersion: '2.3', nativePlayer: true };
   try {
     if (host && host.getDeviceInfo) info = JSON.parse(host.getDeviceInfo());
   } catch (e) {}
@@ -400,7 +400,7 @@
       deviceName: function () { return info.deviceName || 'Jellyfin TV+'; },
       deviceId: function () { return info.deviceId || 'jellyfintv'; },
       appName: function () { return info.appName || 'Jellyfin TV+'; },
-      appVersion: function () { return info.appVersion || '2.2'; },
+      appVersion: function () { return info.appVersion || '2.3'; },
       exit: function () { try { host && host.exitApp && host.exitApp(); } catch (e) {} }
     }
   };

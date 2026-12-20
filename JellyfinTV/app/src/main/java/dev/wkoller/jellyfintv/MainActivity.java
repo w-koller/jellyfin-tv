@@ -215,7 +215,7 @@ public class MainActivity extends Activity {
             s.setSafeBrowsingEnabled(false);
         }
         // "SmartTV" makes jellyfin-web treat this as a TV and use its TV layout.
-        s.setUserAgentString(s.getUserAgentString() + " JellyfinTV/2.2 SmartTV");
+        s.setUserAgentString(s.getUserAgentString() + " JellyfinTV/2.3 SmartTV");
 
         wv.addJavascriptInterface(new Host(), "JellyfinTvHost");
 
@@ -479,14 +479,14 @@ public class MainActivity extends Activity {
         headerRow.addView(title);
 
         TextView verBadge = new TextView(this);
-        verBadge.setText("v2.2");
-        verBadge.setTextColor(Color.rgb(175, 210, 245));
+        verBadge.setText("v2.3");
+        verBadge.setTextColor(Color.argb(230, 235, 240, 248));
         verBadge.setTextSize(13);
         verBadge.setTypeface(Typeface.DEFAULT_BOLD);
         verBadge.setPadding(dp(10), dp(4), dp(10), dp(4));
         GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setColor(Color.argb(140, 46, 52, 72));
-        badgeBg.setStroke(dp(1), Color.argb(90, 170, 92, 195));
+        badgeBg.setColor(Color.argb(34, 255, 255, 255));
+        badgeBg.setStroke(dp(1), Color.argb(65, 255, 255, 255));
         badgeBg.setCornerRadius(dp(999));
         verBadge.setBackground(badgeBg);
         LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
@@ -651,13 +651,13 @@ public class MainActivity extends Activity {
             bg.setStroke(dp(2), Color.WHITE);
             b.setTextColor(Color.BLACK);
         } else if (primary) {
-            bg.setColor(Color.rgb(229, 9, 20));
-            bg.setStroke(dp(1), Color.argb(120, 255, 255, 255));
-            b.setTextColor(Color.WHITE);
+            bg.setColor(Color.argb(235, 245, 247, 252));
+            bg.setStroke(dp(1), Color.WHITE);
+            b.setTextColor(Color.rgb(12, 14, 18));
         } else {
-            bg.setColor(Color.argb(190, 48, 52, 66));
-            bg.setStroke(dp(1), Color.argb(65, 255, 255, 255));
-            b.setTextColor(Color.rgb(235, 238, 245));
+            bg.setColor(Color.argb(36, 255, 255, 255));
+            bg.setStroke(dp(1), Color.argb(62, 255, 255, 255));
+            b.setTextColor(Color.rgb(240, 243, 248));
         }
         b.setBackground(bg);
     }
@@ -932,11 +932,11 @@ public class MainActivity extends Activity {
                 o.put("deviceId", "jellyfintv-" + aid);
                 o.put("deviceName", Build.MODEL != null && !Build.MODEL.isEmpty() ? Build.MODEL + " (Jellyfin TV+)" : "Jellyfin TV+");
                 o.put("appName", "Jellyfin TV+");
-                o.put("appVersion", "2.2");
+                o.put("appVersion", "2.3");
                 o.put("nativePlayer", nativePlayerEnabled());
                 return o.toString();
             } catch (Exception e) {
-                return "{\"deviceId\":\"jellyfintv\",\"deviceName\":\"Jellyfin TV+\",\"appName\":\"Jellyfin TV+\",\"appVersion\":\"2.2\",\"nativePlayer\":true}";
+                return "{\"deviceId\":\"jellyfintv\",\"deviceName\":\"Jellyfin TV+\",\"appName\":\"Jellyfin TV+\",\"appVersion\":\"2.3\",\"nativePlayer\":true}";
             }
         }
 

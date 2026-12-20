@@ -12,7 +12,8 @@ Everything new only applies in Jellyfin's TV layout (`html.layout-tv`); desktop 
 | v2 | marquee-v2.js | marquee-tv-section-v2.css | replaced |
 | v3 | marquee-v3.js | marquee-tv-section-v3.css | replaced |
 | v4 | marquee-v4.js | marquee-tv-section-v4.css | rollback (applied 20 Dec 2026) |
-| v5 | marquee-v5.js | marquee-tv-section-v5.css | **live** (applied 21 Dec 2026 on Jellyfin 12.4) |
+| v5 | marquee-v5.js | marquee-tv-section-v5.css | rollback (applied 21 Dec 2026) |
+| v6 | marquee-v6.js | marquee-base-v6.css + marquee-tv-section-v6.css (full Custom CSS) | **live** (Apple TV+ Minimal Cinema Glass + Option A Web Player) |
 
 server-branding-before-v3.json is the server's full branding settings (all Custom CSS) just before v3 was applied.
 
@@ -59,14 +60,20 @@ v5 (ambient TV background backdrops):
 - Dynamically cross-fades the background backdrop to the focused movie/show on D-pad navigation (220ms debounce, off-screen preload,
   960px on 1080p / 1280px on 4K, landscape-safe image selection, no blur filters, fully hidden/cleared during video playback).
 - Softly blends Hero and Details top backdrops into the ambient page background with vertical masks.
+v6 (Apple TV+ Minimal Cinema Glass + Option A Web Video Player):
+- Replaces Netflix red (`#e50914`) across the entire Jellyfin UI (Desktop, Mobile, and TV) with an Apple TV+ Minimal Cinema Glass palette
+  (obsidian `#0c0d10`, crisp pure-white primary pills/progress bars/tabs, translucent frosted-glass secondary buttons/badges/dialogs, subtle sky-blue `#73d1ff` active indicators).
+- Restyles Jellyfin Web's video player OSD (`.osdHeader`, `.videoOsdBottom`) to match Option A: soft top/bottom cinema gradients, pure-white capsule progress scrubber, circular frosted-glass icon controls, and a live `Ends at HH:MM` glass pill injected by `marquee-v6.js`.
+- Disables `backdrop-filter` blur on `.layout-tv` while preserving translucent Cinema Glass fills & hairline borders for 60 fps low-RAM TV performance.
 
-## Apply v5
-- Script: paste marquee-v5.js into Dashboard > JavaScript Injector > Marquee and save.
-- CSS: in Dashboard > Branding > Custom CSS (moved from General in Jellyfin 12.4), replace everything from "/* ===== Marquee: TV layout" to the end with marquee-tv-section-v5.css.
-- Refresh the app on the TV (Back twice to exit, then reopen — or use Menu > Reload app in Jellyfin TV+).
+## Apply v6
+- Script: paste `marquee-v6.js` into Dashboard > JavaScript Injector > Marquee and save.
+- CSS: in Dashboard > Branding > Custom CSS, replace the full Custom CSS with `marquee-base-v6.css` followed by `marquee-tv-section-v6.css` and save.
+- Refresh the app on the TV (Back twice to exit, then reopen — or use Menu > Reload App in Jellyfin TV+).
 
 ## Roll back
-- To v4: paste marquee-v4.js / marquee-tv-section-v4.css the same way.
+- To v5 (Netflix red + ambient TV backdrops): paste `marquee-v5.js` into JavaScript Injector, and `marquee-before-tv.css` + `marquee-tv-section-v5.css` into Custom CSS.
+- To v4: paste `marquee-v4.js` and `marquee-before-tv.css` + `marquee-tv-section-v4.css`.
 - To v3: paste marquee-v3.js / marquee-tv-section-v3.css the same way.
 - To v2: paste marquee-v2.js / marquee-tv-section-v2.css the same way.
 - To before TV: paste marquee-before-tv.js into the script, and delete everything from "/* ===== Marquee: TV layout"
