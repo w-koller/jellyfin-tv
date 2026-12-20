@@ -1,9 +1,11 @@
 package dev.wkoller.jellyfintv;
 
 import android.app.Activity;
+import android.content.ComponentCallbacks2;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,6 +17,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -62,33 +65,46 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private long lastBackAtExitPoint = 0;
+    private boolean keepAwake = false;
+    private Bitmap emptyPoster;
 
-    // Injected once per page load: keeps the screen awake while the player is playing.
+    // Injected once per page load: keeps the screen awake while the player is playing (deduplicated).
     private static final String KEEP_AWAKE_JS =
             "(function(){"
             + "if(window.__jellyfinTv)return;window.__jellyfinTv=true;"
+            + "var last=null;"
             + "function u(){var p=false;"
             + "document.querySelectorAll('.videoPlayerContainer video, .videoPlayerContainer audio').forEach(function(v){"
             + "if(!v.paused&&!v.ended)p=true;});"
+            + "if(p===last)return;last=p;"
             + "try{JellyfinTvHost.setKeepAwake(p);}catch(e){}}"
             + "['play','playing','pause','ended','emptied'].forEach(function(t){"
             + "document.addEventListener(t,u,true);});"
             + "})();";
 
-    // What Back should do: "escape" (let Jellyfin go back or close what is open),
-    // "top" (home page: jump back up to the banner first) or "exit" (already at the top: count towards exiting).
+    // What Back should do in a single JS roundtrip:
+    // "escape" (immediately dispatches Escape so Jellyfin closes dialogs/player or goes back),
+    // "top" (home page: jump back up to the banner first), or "exit" (already at top: count towards exiting).
     private static final String BACK_JS =
             "(function(){"
             + "var h=(location.hash||'').replace(/^#!?/,'');"
             + "var root=h===''||h==='/'||h.indexOf('/home')===0||h.indexOf('/login')===0"
             + "||h.indexOf('/selectserver')===0||h.indexOf('/startup')===0;"
-            + "if(!root||document.querySelector('.dialogContainer')||document.querySelector('.videoPlayerContainer'))return 'escape';"
+            + "if(!root||document.querySelector('.dialogContainer')||document.querySelector('.videoPlayerContainer')){"
+            + "var t=document.activeElement||document.body;"
+            + "var o={key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true};"
+            + "var e=new KeyboardEvent('keydown',o);"
+            + "try{Object.defineProperty(e,'keyCode',{get:function(){return 27;}});"
+            + "Object.defineProperty(e,'which',{get:function(){return 27;}});}catch(x){}"
+            + "t.dispatchEvent(e);"
+            + "t.dispatchEvent(new KeyboardEvent('keyup',o));"
+            + "return 'escape';}"
             + "var a=document.activeElement;"
             + "var atTop=window.scrollY<40&&a&&a.closest&&a.closest('.mq-hero,.skinHeader');"
             + "if(h.indexOf('/home')===0&&!atTop){"
-            + "window.scrollTo({top:0,behavior:'smooth'});"
-            + "var t=document.querySelector('.mq-hero .mq-btn--play')||document.querySelector('.mq-nav a');"
-            + "if(t){try{t.focus({preventScroll:true});}catch(e){t.focus();}}"
+            + "window.scrollTo(0,0);"
+            + "var b=document.querySelector('.mq-hero .mq-btn--play')||document.querySelector('.mq-nav a');"
+            + "if(b){try{b.focus({preventScroll:true});}catch(e){b.focus();}}"
             + "return 'top';}"
             + "return 'exit';"
             + "})();";
@@ -114,17 +130,6 @@ public class MainActivity extends Activity {
             + "if(localStorage.getItem('limitSupportedVideoResolution')==='true')localStorage.removeItem('limitSupportedVideoResolution');"
             + "localStorage.removeItem('jellyfintv-limit');}}catch(e){}})();";
 
-    private static final String SEND_ESCAPE_JS =
-            "(function(){"
-            + "var t=document.activeElement||document.body;"
-            + "var o={key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true};"
-            + "var e=new KeyboardEvent('keydown',o);"
-            + "try{Object.defineProperty(e,'keyCode',{get:function(){return 27;}});"
-            + "Object.defineProperty(e,'which',{get:function(){return 27;}});}catch(x){}"
-            + "t.dispatchEvent(e);"
-            + "var e2=new KeyboardEvent('keyup',o);t.dispatchEvent(e2);"
-            + "})();";
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -132,11 +137,7 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
-        webView = new WebView(this);
-        webView.setBackgroundColor(Color.BLACK);
-        webView.setFocusable(true);
-        webView.setFocusableInTouchMode(true);
-        configureWebView(webView);
+        webView = createWebView();
         root.addView(webView, matchParent());
 
         fullscreenContainer = new FrameLayout(this);
@@ -164,6 +165,16 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     }
 
+    private WebView createWebView() {
+        WebView wv = new WebView(this);
+        wv.setBackgroundColor(Color.BLACK);
+        wv.setFocusable(true);
+        wv.setFocusableInTouchMode(true);
+        wv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        configureWebView(wv);
+        return wv;
+    }
+
     private void configureWebView(WebView wv) {
         WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(true);
@@ -177,8 +188,15 @@ public class MainActivity extends Activity {
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
+        s.setOffscreenPreRaster(false);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // Keep the renderer process prioritized during playback and skip SafeBrowsing IPC on LAN URLs.
+            wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+            s.setSafeBrowsingEnabled(false);
+        }
         // "SmartTV" makes jellyfin-web treat this as a TV and use its TV layout.
-        s.setUserAgentString(s.getUserAgentString() + " JellyfinTV/1.0 SmartTV");
+        s.setUserAgentString(s.getUserAgentString() + " JellyfinTV/1.2 SmartTV");
 
         wv.addJavascriptInterface(new Host(), "JellyfinTvHost");
 
@@ -200,6 +218,21 @@ public class MainActivity extends Activity {
                 if (request.isForMainFrame()) {
                     showSetup("Can't reach the Jellyfin server.\n" + error.getDescription());
                 }
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (view != webView) return false;
+                exitCustomView();
+                keepAwake = false;
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                root.removeView(webView);
+                webView.destroy();
+                webView = createWebView();
+                root.addView(webView, 0, matchParent());
+                Toast.makeText(MainActivity.this, "Reloading Jellyfin\u2026", Toast.LENGTH_SHORT).show();
+                loadServer();
+                return true;
             }
         });
 
@@ -227,7 +260,10 @@ public class MainActivity extends Activity {
             @Override
             public Bitmap getDefaultVideoPoster() {
                 // Avoid WebView's grey play-button poster flashing before videos start.
-                return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+                if (emptyPoster == null || emptyPoster.isRecycled()) {
+                    emptyPoster = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+                }
+                return emptyPoster;
             }
         });
     }
@@ -325,6 +361,14 @@ public class MainActivity extends Activity {
         reset.setText("Use default");
         reset.setOnClickListener(v -> serverField.setText(DEFAULT_SERVER));
         buttons.addView(reset, wrap());
+
+        Button reload = new Button(this);
+        reload.setText("Reload app");
+        reload.setOnClickListener(v -> {
+            if (webView != null) webView.clearCache(false);
+            loadServer();
+        });
+        buttons.addView(reload, wrap());
 
         panel.addView(buttons, wrap());
 
@@ -435,9 +479,7 @@ public class MainActivity extends Activity {
         }
         webView.evaluateJavascript(BACK_JS, value -> {
             String action = value == null ? "" : value.replace("\"", "");
-            if ("top".equals(action)) {
-                lastBackAtExitPoint = 0;
-            } else if ("exit".equals(action)) {
+            if ("exit".equals(action)) {
                 long now = System.currentTimeMillis();
                 if (now - lastBackAtExitPoint < EXIT_WINDOW_MS) {
                     finish();
@@ -446,8 +488,8 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, "Press Back again to exit", Toast.LENGTH_SHORT).show();
                 }
             } else {
+                // "top" already scrolled up; "escape" already dispatched Escape in the same JS turn.
                 lastBackAtExitPoint = 0;
-                webView.evaluateJavascript(SEND_ESCAPE_JS, null);
             }
         });
     }
@@ -482,8 +524,20 @@ public class MainActivity extends Activity {
         // Pauses playback and background trailers when you leave the app.
         webView.onPause();
         webView.pauseTimers();
+        keepAwake = false;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         super.onPause();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (webView != null && (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+                || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+                || level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)) {
+            webView.clearCache(false);
+            webView.evaluateJavascript("if(window.__marqueeTrim)window.__marqueeTrim();", null);
+        }
     }
 
     @Override
@@ -500,6 +554,10 @@ public class MainActivity extends Activity {
             webView.destroy();
             webView = null;
         }
+        if (emptyPoster != null) {
+            emptyPoster.recycle();
+            emptyPoster = null;
+        }
         super.onDestroy();
     }
 
@@ -508,8 +566,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setKeepAwake(final boolean awake) {
             ui.post(() -> {
+                if (awake == keepAwake) return;
+                keepAwake = awake;
                 if (awake) {
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    // Free Blink's in-memory decoded image cache so RAM is available for video buffers.
+                    if (webView != null) webView.clearCache(false);
                 } else {
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 }
