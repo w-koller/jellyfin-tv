@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -62,12 +64,17 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -448,6 +455,71 @@ public class NativePlayerController {
         }
     }
 
+    /** Renders a single cropped frame from a Jellyfin Trickplay sprite sheet inside a rounded Cinema Glass frame. */
+    private static class TrickplayFrameView extends View {
+        private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path clipPath = new Path();
+        private final Rect srcRect = new Rect();
+        private final RectF dstRect = new RectF();
+
+        private Bitmap sheet;
+        private int col, row, tileW, tileH;
+
+        TrickplayFrameView(Context ctx) {
+            super(ctx);
+            bgPaint.setColor(Color.rgb(18, 20, 26));
+            borderPaint.setStyle(Paint.Style.STROKE);
+            borderPaint.setColor(Color.argb(110, 255, 255, 255));
+        }
+
+        void setTile(Bitmap bmp, int col, int row, int tileW, int tileH) {
+            this.sheet = bmp;
+            this.col = col;
+            this.row = row;
+            this.tileW = tileW;
+            this.tileH = tileH;
+            invalidate();
+        }
+
+        void clear() {
+            this.sheet = null;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float d = getResources().getDisplayMetrics().density;
+            float r = 10f * d;
+
+            dstRect.set(0f, 0f, w, h);
+            canvas.save();
+            clipPath.reset();
+            clipPath.addRoundRect(dstRect, r, r, Path.Direction.CW);
+            canvas.clipPath(clipPath);
+            canvas.drawRect(dstRect, bgPaint);
+
+            if (sheet != null && !sheet.isRecycled() && tileW > 0 && tileH > 0) {
+                int sx = col * tileW;
+                int sy = row * tileH;
+                if (sx + tileW <= sheet.getWidth() && sy + tileH <= sheet.getHeight()) {
+                    srcRect.set(sx, sy, sx + tileW, sy + tileH);
+                    canvas.drawBitmap(sheet, srcRect, dstRect, bmpPaint);
+                }
+            }
+            canvas.restore();
+
+            borderPaint.setStrokeWidth(1.5f * d);
+            dstRect.inset(0.75f * d, 0.75f * d);
+            canvas.drawRoundRect(dstRect, r, r, borderPaint);
+        }
+    }
+
     /** Right-side frosted glass pill with crisp vector icon + short bold label. */
     private static class GlassPillButton extends LinearLayout {
         final VectorIconDrawable iconDrawable;
@@ -519,11 +591,14 @@ public class NativePlayerController {
     private final Listener listener;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService net = Executors.newSingleThreadExecutor();
+    private final ExecutorService trickplayNet = Executors.newSingleThreadExecutor();
     private final SimpleDateFormat endsAtFormat = new SimpleDateFormat("h:mm a", Locale.getDefault());
 
     private final FrameLayout container;
     private final PlayerView playerView;
     private final ProgressBar bufferingSpinner;
+    private final LinearLayout scrubPreviewBox;
+    private final TrickplayFrameView trickplayView;
     private final TextView scrubPill;
 
     // Option A Cinema Glass OSD
@@ -599,6 +674,7 @@ public class NativePlayerController {
     private String lastPayloadJson = "";
     private long lastKnownPositionMs = 0;
     private String serverUrl = "";
+    private String accessToken = "";
     private String authHeader = "";
     private String itemId = "";
     private String mediaSourceId = "";
@@ -616,11 +692,38 @@ public class NativePlayerController {
     private MediaSegment activeSegment = null;
     private boolean upNextDismissed = false;
 
+    // Jellyfin Trickplay scrubbing thumbnail state
+    private boolean hasTrickplay = false;
+    private int tpWidth = 0;
+    private int tpHeight = 0;
+    private int tpTileCols = 10;
+    private int tpTileRows = 10;
+    private int tpThumbCount = 0;
+    private int tpIntervalMs = 10_000;
+    private long lastPreviewMs = -1;
+    private final Set<Integer> fetchingSheets = new HashSet<>();
+    private final Map<Integer, Bitmap> trickplayCache = new LinkedHashMap<Integer, Bitmap>(6, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Integer, Bitmap> eldest) {
+            if (size() > 4) {
+                Bitmap old = eldest.getValue();
+                if (old != null && !old.isRecycled()) old.recycle();
+                return true;
+            }
+            return false;
+        }
+    };
+
     private final Runnable hideOsdTask = this::hideOsd;
     private final Runnable hideScrubPillTask = new Runnable() {
         @Override
         public void run() {
-            scrubPill.animate().alpha(0f).setDuration(150).withEndAction(() -> scrubPill.setVisibility(View.GONE)).start();
+            if (timelineView.hasFocus() && osdVisible) return;
+            scrubPreviewBox.animate().alpha(0f).setDuration(150).withEndAction(() -> {
+                if (!scrubbing && !(timelineView.hasFocus() && osdVisible)) {
+                    scrubPreviewBox.setVisibility(View.GONE);
+                }
+            }).start();
         }
     };
     private final Runnable commitSeekTask = this::commitPendingSeek;
@@ -692,29 +795,47 @@ public class NativePlayerController {
         hudLp.setMargins(dp(42), dp(98), dp(42), 0);
         container.addView(statsHudView, hudLp);
 
-        // 4. Live scrub callout pill (Cinema Glass)
+        // 4. Live Cinema Glass Scrub Preview Card (Trickplay frame + time/delta/chapter caption)
+        scrubPreviewBox = new LinearLayout(activity);
+        scrubPreviewBox.setOrientation(LinearLayout.VERTICAL);
+        scrubPreviewBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        scrubPreviewBox.setPadding(dp(8), dp(8), dp(8), dp(8));
+        GradientDrawable scrubBg = new GradientDrawable();
+        scrubBg.setColor(Color.argb(226, 14, 16, 22));
+        scrubBg.setStroke(dp(1), Color.argb(80, 255, 255, 255));
+        scrubBg.setCornerRadius(dp(14));
+        scrubPreviewBox.setBackground(scrubBg);
+        scrubPreviewBox.setVisibility(View.GONE);
+
+        trickplayView = new TrickplayFrameView(activity);
+        trickplayView.setVisibility(View.GONE);
+        LinearLayout.LayoutParams tpLp = new LinearLayout.LayoutParams(dp(224), dp(126));
+        tpLp.setMargins(0, 0, 0, dp(6));
+        scrubPreviewBox.addView(trickplayView, tpLp);
+
         scrubPill = new TextView(activity);
         scrubPill.setTextColor(Color.WHITE);
-        scrubPill.setTextSize(16);
+        scrubPill.setTextSize(14.5f);
         scrubPill.setTypeface(Typeface.DEFAULT_BOLD);
         scrubPill.setGravity(Gravity.CENTER);
-        scrubPill.setPadding(dp(20), dp(9), dp(20), dp(9));
-        GradientDrawable scrubBg = new GradientDrawable();
-        scrubBg.setColor(Color.argb(218, 16, 18, 24));
-        scrubBg.setStroke(dp(1), Color.argb(85, 255, 255, 255));
-        scrubBg.setCornerRadius(dp(999));
-        scrubPill.setBackground(scrubBg);
-        scrubPill.setVisibility(View.GONE);
+        scrubPill.setPadding(dp(10), dp(2), dp(10), dp(2));
+        scrubPill.setSingleLine(true);
+        scrubPill.setEllipsize(TextUtils.TruncateAt.END);
+        scrubPill.setMaxWidth(dp(320));
+        scrubPreviewBox.addView(scrubPill);
+
         FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pillLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        pillLp.setMargins(dp(24), 0, dp(24), dp(132));
-        container.addView(scrubPill, pillLp);
+        pillLp.gravity = Gravity.BOTTOM | Gravity.START;
+        pillLp.setMargins(dp(44), 0, dp(44), dp(138));
+        container.addView(scrubPreviewBox, pillLp);
 
         // 5. Option A — Apple TV+ Minimal (Cinema Glass) OSD
         osdRoot = new FrameLayout(activity);
         osdRoot.setVisibility(View.GONE);
         osdRoot.setAlpha(0f);
+        osdRoot.setClipChildren(false);
+        osdRoot.setClipToPadding(false);
 
         // Top cinema vignette bar
         LinearLayout topBar = new LinearLayout(activity);
@@ -779,7 +900,9 @@ public class NativePlayerController {
         // Bottom cinema dock (capsule scrubber + timestamps + split circular/pill bar)
         LinearLayout bottomBar = new LinearLayout(activity);
         bottomBar.setOrientation(LinearLayout.VERTICAL);
-        bottomBar.setPadding(dp(44), dp(48), dp(44), dp(26));
+        bottomBar.setClipChildren(false);
+        bottomBar.setClipToPadding(false);
+        bottomBar.setPadding(dp(44), dp(44), dp(44), dp(18));
         bottomBar.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.BOTTOM_TOP,
                 new int[] { Color.argb(232, 0, 0, 0), Color.argb(150, 0, 0, 0), Color.TRANSPARENT }));
@@ -787,7 +910,15 @@ public class NativePlayerController {
         timelineView = new CinemaTimelineView(activity);
         timelineView.setOnFocusChangeListener((v, hasFocus) -> {
             v.invalidate();
-            if (hasFocus) scheduleOsdHide();
+            if (hasFocus) {
+                scheduleOsdHide();
+                if (hasTrickplay && player != null) {
+                    long p = scrubbing && pendingSeekMs >= 0 ? pendingSeekMs : Math.max(0, player.getCurrentPosition());
+                    showScrubPreview(p, scrubbing ? pendingSeekDeltaMs : 0, false);
+                }
+            } else if (!scrubbing) {
+                hideScrubPillSoon();
+            }
         });
         LinearLayout.LayoutParams tlLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(30));
@@ -796,7 +927,7 @@ public class NativePlayerController {
         // Clean elapsed (left) / remaining (right) row directly under scrubber
         LinearLayout timeRow = new LinearLayout(activity);
         timeRow.setOrientation(LinearLayout.HORIZONTAL);
-        timeRow.setPadding(dp(10), dp(1), dp(10), dp(12));
+        timeRow.setPadding(dp(10), dp(1), dp(10), dp(6));
 
         posView = new TextView(activity);
         posView.setTextColor(Color.WHITE);
@@ -819,6 +950,7 @@ public class NativePlayerController {
         ctrlRow.setGravity(Gravity.CENTER_VERTICAL);
         ctrlRow.setClipChildren(false);
         ctrlRow.setClipToPadding(false);
+        ctrlRow.setPadding(dp(4), dp(8), dp(4), dp(8));
 
         backBtn = makeCircleButton(ICON_BACK, false, v -> stop(false));
         ctrlRow.addView(backBtn);
@@ -1021,6 +1153,7 @@ public class NativePlayerController {
             JSONObject o = new JSONObject(payloadJson);
             String streamUrl = o.getString("streamUrl");
             serverUrl = o.optString("serverUrl", "");
+            accessToken = o.optString("accessToken", "");
             authHeader = o.optString("authHeader", "");
             itemId = o.optString("itemId", "");
             mediaSourceId = o.optString("mediaSourceId", "");
@@ -1049,6 +1182,26 @@ public class NativePlayerController {
                         chapters.add(new Chapter(ch.optString("name", "Chapter " + (i + 1)), ch.optLong("startMs", 0)));
                     }
                 }
+            }
+            clearTrickplayCache();
+            JSONObject tp = o.optJSONObject("trickplay");
+            if (tp != null && tp.optInt("width", 0) > 0 && tp.optInt("height", 0) > 0 && tp.optInt("intervalMs", 0) > 0) {
+                hasTrickplay = true;
+                tpWidth = tp.optInt("width", 320);
+                tpHeight = tp.optInt("height", 180);
+                tpTileCols = Math.max(1, tp.optInt("tileWidth", 10));
+                tpTileRows = Math.max(1, tp.optInt("tileHeight", 10));
+                tpThumbCount = Math.max(0, tp.optInt("thumbnailCount", 0));
+                tpIntervalMs = Math.max(1000, tp.optInt("intervalMs", 10_000));
+                // Match frame view aspect ratio cleanly
+                int frameW = dp(224);
+                int frameH = Math.max(dp(96), Math.min(dp(150), Math.round(frameW * ((float) tpHeight / (float) tpWidth))));
+                LinearLayout.LayoutParams tpLp = (LinearLayout.LayoutParams) trickplayView.getLayoutParams();
+                tpLp.width = frameW;
+                tpLp.height = frameH;
+                trickplayView.setLayoutParams(tpLp);
+            } else {
+                hasTrickplay = false;
             }
             segments.clear();
             activeSegment = null;
@@ -1117,7 +1270,8 @@ public class NativePlayerController {
             upNextSubView.setText(nextSubtitle);
             upNextSubView.setVisibility(nextSubtitle.isEmpty() ? View.GONE : View.VISIBLE);
 
-            scrubPill.setVisibility(View.GONE);
+            scrubPreviewBox.setVisibility(View.GONE);
+            trickplayView.setVisibility(View.GONE);
             skipSegmentBtn.setVisibility(View.GONE);
             upNextCard.setVisibility(View.GONE);
             sidePanelBackdrop.setVisibility(View.GONE);
@@ -1134,6 +1288,9 @@ public class NativePlayerController {
             if (listener != null) listener.onPlaybackStarted();
 
             fetchMediaSegments();
+            if (hasTrickplay) {
+                prefetchTrickplayForMs(startMs);
+            }
 
             player.addListener(new Player.Listener() {
                 @Override
@@ -1210,13 +1367,16 @@ public class NativePlayerController {
         osdRoot.animate().cancel();
         osdRoot.setVisibility(View.GONE);
         bufferingSpinner.setVisibility(View.GONE);
-        scrubPill.setVisibility(View.GONE);
+        scrubPreviewBox.animate().cancel();
+        scrubPreviewBox.setVisibility(View.GONE);
+        trickplayView.setVisibility(View.GONE);
         skipSegmentBtn.setVisibility(View.GONE);
         upNextCard.setVisibility(View.GONE);
         sidePanelBackdrop.setVisibility(View.GONE);
         errorOverlay.setVisibility(View.GONE);
         statsHudView.setVisibility(View.GONE);
         container.setVisibility(View.GONE);
+        clearTrickplayCache();
         releasePlayer();
         if (listener != null) listener.onPlaybackStopped(completed);
     }
@@ -1230,6 +1390,7 @@ public class NativePlayerController {
     public void destroy() {
         stop(false);
         net.shutdownNow();
+        trickplayNet.shutdownNow();
     }
 
     // ----- remote control handling -----
@@ -1432,7 +1593,7 @@ public class NativePlayerController {
         pendingSeekDeltaMs = pendingSeekMs - scrubBasePosMs;
 
         updateProgressUi(pendingSeekMs);
-        showScrubPreview(pendingSeekMs, pendingSeekDeltaMs);
+        showScrubPreview(pendingSeekMs, pendingSeekDeltaMs, true);
 
         ui.removeCallbacks(commitSeekTask);
         if (immediateFromButton) {
@@ -1472,17 +1633,155 @@ public class NativePlayerController {
         seekRepeatCount = 0;
     }
 
-    private void showScrubPreview(long targetMs, long deltaMs) {
-        String sign = deltaMs >= 0 ? "+" : "-";
-        String deltaStr = formatDelta(Math.abs(deltaMs));
+    private void showScrubPreview(long targetMs, long deltaMs, boolean showDelta) {
+        lastPreviewMs = targetMs;
         String chName = chapterNameAt(targetMs);
-        String text = sign + deltaStr + "   \u00b7   " + formatTime(targetMs)
-                + (chName != null && !chName.isEmpty() ? "   \u00b7   " + chName : "");
-        scrubPill.animate().cancel();
-        scrubPill.setText(text);
-        scrubPill.setAlpha(1f);
-        scrubPill.setVisibility(View.VISIBLE);
+        StringBuilder sb = new StringBuilder();
+        if (showDelta && deltaMs != 0) {
+            sb.append(deltaMs >= 0 ? "+" : "-").append(formatDelta(Math.abs(deltaMs))).append("   \u00b7   ");
+        }
+        sb.append(formatTime(targetMs));
+        if (chName != null && !chName.isEmpty()) {
+            sb.append("   \u00b7   ").append(chName);
+        }
+        scrubPill.setText(sb.toString());
+
+        if (hasTrickplay) {
+            trickplayView.setVisibility(View.VISIBLE);
+            updateTrickplayFrame(targetMs);
+        } else {
+            trickplayView.setVisibility(View.GONE);
+        }
+
+        scrubPreviewBox.animate().cancel();
+        scrubPreviewBox.setAlpha(1f);
+        scrubPreviewBox.setVisibility(View.VISIBLE);
+        positionScrubPreview(targetMs);
         ui.removeCallbacks(hideScrubPillTask);
+    }
+
+    private void positionScrubPreview(long targetMs) {
+        int cw = container.getWidth();
+        long dur = player != null ? Math.max(0, player.getDuration()) : 0;
+        if (cw <= 0) return;
+        float frac = dur > 0 ? Math.max(0f, Math.min(1f, (float) targetMs / (float) dur)) : 0.5f;
+        int margin = dp(44);
+        int usable = Math.max(1, cw - margin * 2);
+        int boxW = scrubPreviewBox.getWidth();
+        if (boxW <= 0) boxW = hasTrickplay ? dp(240) : dp(200);
+        float targetX = margin + usable * frac - boxW / 2f;
+        float minX = 0f;
+        float maxX = Math.max(0f, cw - margin * 2 - boxW);
+        // Because layout marginStart is already `margin`, translationX is relative to `margin`
+        float tx = Math.max(minX, Math.min(maxX, targetX - margin));
+        scrubPreviewBox.setTranslationX(tx);
+    }
+
+    private void clearTrickplayCache() {
+        lastPreviewMs = -1;
+        fetchingSheets.clear();
+        synchronized (trickplayCache) {
+            for (Bitmap b : trickplayCache.values()) {
+                if (b != null && !b.isRecycled()) b.recycle();
+            }
+            trickplayCache.clear();
+        }
+        trickplayView.clear();
+    }
+
+    private void prefetchTrickplayForMs(long posMs) {
+        if (!hasTrickplay || tpIntervalMs <= 0) return;
+        int thumbIdx = (int) Math.max(0, posMs / tpIntervalMs);
+        if (tpThumbCount > 0 && thumbIdx >= tpThumbCount) thumbIdx = tpThumbCount - 1;
+        int perSheet = Math.max(1, tpTileCols * tpTileRows);
+        int sheetIdx = thumbIdx / perSheet;
+        fetchTrickplaySheet(sheetIdx);
+    }
+
+    private void updateTrickplayFrame(long targetMs) {
+        if (!hasTrickplay || tpIntervalMs <= 0) return;
+        int thumbIdx = (int) Math.max(0, targetMs / tpIntervalMs);
+        if (tpThumbCount > 0 && thumbIdx >= tpThumbCount) thumbIdx = tpThumbCount - 1;
+        int perSheet = Math.max(1, tpTileCols * tpTileRows);
+        int sheetIdx = thumbIdx / perSheet;
+        int localIdx = thumbIdx % perSheet;
+        int row = localIdx / tpTileCols;
+        int col = localIdx % tpTileCols;
+
+        Bitmap cached;
+        synchronized (trickplayCache) {
+            cached = trickplayCache.get(sheetIdx);
+        }
+        if (cached != null && !cached.isRecycled()) {
+            trickplayView.setTile(cached, col, row, tpWidth, tpHeight);
+        } else {
+            fetchTrickplaySheet(sheetIdx);
+        }
+    }
+
+    private void fetchTrickplaySheet(final int sheetIdx) {
+        if (!hasTrickplay || serverUrl.isEmpty() || itemId.isEmpty()) return;
+        synchronized (fetchingSheets) {
+            if (fetchingSheets.contains(sheetIdx)) return;
+            fetchingSheets.add(sheetIdx);
+        }
+        final String targetItemId = itemId;
+        final String base = serverUrl;
+        final String msId = mediaSourceId;
+        final String token = accessToken;
+        final String auth = authHeader;
+        final int w = tpWidth;
+
+        trickplayNet.execute(() -> {
+            HttpURLConnection c = null;
+            Bitmap decoded = null;
+            try {
+                StringBuilder u = new StringBuilder();
+                u.append(base).append("/Videos/").append(targetItemId)
+                        .append("/Trickplay/").append(w).append("/").append(sheetIdx).append(".jpg");
+                String sep = "?";
+                if (!msId.isEmpty()) {
+                    u.append(sep).append("mediaSourceId=").append(URLEncoder.encode(msId, "UTF-8"));
+                    sep = "&";
+                }
+                if (!token.isEmpty()) {
+                    u.append(sep).append("api_key=").append(URLEncoder.encode(token, "UTF-8"));
+                }
+                c = (HttpURLConnection) new URL(u.toString()).openConnection();
+                c.setRequestMethod("GET");
+                c.setConnectTimeout(4000);
+                c.setReadTimeout(6000);
+                if (!auth.isEmpty()) c.setRequestProperty("Authorization", auth);
+                if (c.getResponseCode() == 200) {
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inPreferredConfig = Bitmap.Config.RGB_565;
+                    try (InputStream is = c.getInputStream()) {
+                        decoded = BitmapFactory.decodeStream(is, null, opts);
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (c != null) c.disconnect();
+            }
+
+            final Bitmap bmp = decoded;
+            ui.post(() -> {
+                synchronized (fetchingSheets) {
+                    fetchingSheets.remove(sheetIdx);
+                }
+                if (bmp == null) return;
+                if (!active || !targetItemId.equals(itemId)) {
+                    if (!bmp.isRecycled()) bmp.recycle();
+                    return;
+                }
+                synchronized (trickplayCache) {
+                    trickplayCache.put(sheetIdx, bmp);
+                }
+                if (scrubPreviewBox.getVisibility() == View.VISIBLE && lastPreviewMs >= 0) {
+                    updateTrickplayFrame(lastPreviewMs);
+                }
+            });
+        });
     }
 
     private void hideScrubPillSoon() {
@@ -1521,6 +1820,10 @@ public class NativePlayerController {
     private void hideOsd() {
         osdVisible = false;
         ui.removeCallbacks(hideOsdTask);
+        if (!scrubbing) {
+            scrubPreviewBox.animate().cancel();
+            scrubPreviewBox.setVisibility(View.GONE);
+        }
         applySubtitleStyle(false);
         osdRoot.animate().cancel();
         osdRoot.animate().alpha(0f).setDuration(160).withEndAction(() -> {
@@ -2067,7 +2370,7 @@ public class NativePlayerController {
             click.onClick(v);
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-        lp.setMargins(0, 0, dp(10), 0);
+        lp.setMargins(hero ? dp(2) : 0, 0, dp(hero ? 12 : 10), 0);
         b.setLayoutParams(lp);
         return b;
     }

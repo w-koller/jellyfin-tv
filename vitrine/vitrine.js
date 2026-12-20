@@ -951,7 +951,21 @@
         self.building = false;
         if ($('.mq-nav', left)) return;
         var sid = api().serverId();
-        var links = ['<a href="#/home" data-home="1">Home</a>'];
+        var navIcon = function (v) {
+          var ct = (v.CollectionType || '').toLowerCase();
+          if (ct === 'movies') return 'movie';
+          if (ct === 'tvshows') return 'tv';
+          if (ct === 'music') return 'library_music';
+          if (ct === 'livetv') return 'live_tv';
+          if (ct === 'boxsets') return 'collections_bookmark';
+          if (ct === 'playlists') return 'playlist_play';
+          if (ct === 'homevideos') return 'video_library';
+          return 'folder';
+        };
+        var links = [
+          '<a href="#/home" data-home="1"><span class="material-icons">home</span><span>Home</span></a>',
+          '<a href="#/home?tab=1" data-mylist="1"><span class="material-icons">favorite</span><span>Favourites</span></a>'
+        ];
         (r.Items || []).forEach(function (v) {
           var drawer = $('.mainDrawer a[href*="' + v.Id + '"]');
           var href = drawer ? drawer.getAttribute('href')
@@ -960,9 +974,8 @@
             : v.CollectionType === 'music' ? '#/music?topParentId=' + v.Id + '&collectionType=music'
             : v.CollectionType === 'livetv' ? '#/livetv'
             : '#/list?parentId=' + v.Id + '&serverId=' + sid;
-          links.push('<a href="' + esc(href) + '" data-pid="' + v.Id + '">' + esc(v.Name) + '</a>');
+          links.push('<a href="' + esc(href) + '" data-pid="' + v.Id + '"><span class="material-icons">' + navIcon(v) + '</span><span>' + esc(v.Name) + '</span></a>');
         });
-        links.push('<a href="#/home?tab=1" data-mylist="1">My List</a>');
         var n = document.createElement('nav');
         n.className = 'mq-nav';
         n.setAttribute('data-uid', u);
