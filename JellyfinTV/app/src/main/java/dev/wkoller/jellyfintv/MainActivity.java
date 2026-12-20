@@ -164,51 +164,8 @@ public class MainActivity extends Activity {
         fullscreenContainer.setVisibility(View.GONE);
         root.addView(fullscreenContainer, matchParent());
 
-        nativePlayer = new NativePlayerController(this, new NativePlayerController.Listener() {
-            @Override
-            public void onPlaybackStarted() {
-                keepAwake = true;
-                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                if (webView != null) {
-                    webView.onPause();
-                    webView.pauseTimers();
-                    webView.clearCache(false);
-                    webView.setVisibility(View.GONE);
-                }
-                hideSystemBars();
-            }
-
-            @Override
-            public void onPlaybackStopped(boolean completed) {
-                keepAwake = false;
-                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                if (webView != null) {
-                    webView.setVisibility(View.VISIBLE);
-                    webView.onResume();
-                    webView.resumeTimers();
-                    webView.requestFocus();
-                    webView.evaluateJavascript(
-                            "if(window.__jellyfinTvPlayer)window.__jellyfinTvPlayer.onNativePlaybackEnded(" + completed + ");",
-                            null);
-                }
-                hideSystemBars();
-            }
-
-            @Override
-            public void onNextRequested() {
-                if (webView != null) {
-                    webView.evaluateJavascript(
-                            "if(window.__jellyfinTvPlayer)window.__jellyfinTvPlayer.onNativeNext();",
-                            null);
-                }
-            }
-        });
-        root.addView(nativePlayer.getView(), matchParent());
-
-        setupPanel = buildSetupPanel();
-        setupPanel.setVisibility(View.GONE);
-        root.addView(setupPanel, matchParent());
-
+        // NativePlayerController (Media3 ExoPlayer + SurfaceView + OSD) and setupPanel are
+        // lazily constructed on first use to keep cold start fast and idle RAM low.
         setContentView(root);
         hideSystemBars();
 
@@ -256,7 +213,7 @@ public class MainActivity extends Activity {
             s.setSafeBrowsingEnabled(false);
         }
         // "SmartTV" makes jellyfin-web treat this as a TV and use its TV layout.
-        s.setUserAgentString(s.getUserAgentString() + " JellyfinTV/2.0 SmartTV");
+        s.setUserAgentString(s.getUserAgentString() + " JellyfinTV/2.1 SmartTV");
 
         wv.addJavascriptInterface(new Host(), "JellyfinTvHost");
 
@@ -426,10 +383,67 @@ public class MainActivity extends Activity {
     }
 
     private void loadServer() {
-        setupPanel.setVisibility(View.GONE);
+        if (setupPanel != null) setupPanel.setVisibility(View.GONE);
         webView.setVisibility(View.VISIBLE);
         webView.loadUrl(serverUrl() + "/web/");
         webView.requestFocus();
+    }
+
+    private NativePlayerController ensureNativePlayer() {
+        if (nativePlayer != null) return nativePlayer;
+        nativePlayer = new NativePlayerController(this, new NativePlayerController.Listener() {
+            @Override
+            public void onPlaybackStarted() {
+                keepAwake = true;
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (webView != null) {
+                    webView.onPause();
+                    webView.pauseTimers();
+                    webView.clearCache(false);
+                    webView.setVisibility(View.GONE);
+                }
+                hideSystemBars();
+            }
+
+            @Override
+            public void onPlaybackStopped(boolean completed) {
+                keepAwake = false;
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (webView != null) {
+                    webView.setVisibility(View.VISIBLE);
+                    webView.onResume();
+                    webView.resumeTimers();
+                    webView.requestFocus();
+                    webView.evaluateJavascript(
+                            "if(window.__jellyfinTvPlayer)window.__jellyfinTvPlayer.onNativePlaybackEnded(" + completed + ");",
+                            null);
+                }
+                hideSystemBars();
+            }
+
+            @Override
+            public void onNextRequested() {
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                            "if(window.__jellyfinTvPlayer)window.__jellyfinTvPlayer.onNativeNext();",
+                            null);
+                }
+            }
+        });
+        int insertIdx = setupPanel != null ? root.indexOfChild(setupPanel) : -1;
+        root.addView(nativePlayer.getView(), insertIdx, matchParent());
+        return nativePlayer;
+    }
+
+    private void ensureSetupPanel() {
+        if (setupPanel != null) return;
+        setupPanel = buildSetupPanel();
+        setupPanel.setVisibility(View.GONE);
+        root.addView(setupPanel, matchParent());
+    }
+
+    private boolean isSetupVisible() {
+        return setupPanel != null && setupPanel.getVisibility() == View.VISIBLE;
     }
 
     private LinearLayout buildSetupPanel() {
@@ -608,7 +622,9 @@ public class MainActivity extends Activity {
     }
 
     private void updateLimitButton() {
-        limitButton.setText("Limit video to 1080p: " + (limit1080p() ? "On" : "Off"));
+        if (limitButton != null) {
+            limitButton.setText("Limit video to 1080p: " + (limit1080p() ? "On" : "Off"));
+        }
     }
 
     private void applyVideoLimit(WebView view) {
@@ -623,6 +639,7 @@ public class MainActivity extends Activity {
     }
 
     private void showSetup(String message) {
+        ensureSetupPanel();
         updatePlayerModeButton();
         updateLimitButton();
         updateDisplayInfo();
@@ -662,7 +679,7 @@ public class MainActivity extends Activity {
         }
         // Menu key opens the server address screen.
         if (code == KeyEvent.KEYCODE_MENU && event.getAction() == KeyEvent.ACTION_UP
-                && setupPanel.getVisibility() != View.VISIBLE && customView == null) {
+                && !isSetupVisible() && customView == null) {
             showSetup("Change the server address or playback options, or press Back to return.");
             return true;
         }
@@ -674,7 +691,7 @@ public class MainActivity extends Activity {
             exitCustomView();
             return;
         }
-        if (setupPanel.getVisibility() == View.VISIBLE) {
+        if (isSetupVisible()) {
             if (webView.getUrl() != null && webView.getProgress() == 100) {
                 // Return to the page that was already loaded.
                 setupPanel.setVisibility(View.GONE);
@@ -815,18 +832,19 @@ public class MainActivity extends Activity {
                 o.put("deviceId", "jellyfintv-" + aid);
                 o.put("deviceName", Build.MODEL != null && !Build.MODEL.isEmpty() ? Build.MODEL + " (Jellyfin TV)" : "Jellyfin TV");
                 o.put("appName", "Jellyfin TV");
-                o.put("appVersion", "2.0");
+                o.put("appVersion", "2.1");
                 o.put("nativePlayer", nativePlayerEnabled());
                 return o.toString();
             } catch (Exception e) {
-                return "{\"deviceId\":\"jellyfintv\",\"deviceName\":\"Jellyfin TV\",\"appName\":\"Jellyfin TV\",\"appVersion\":\"2.0\",\"nativePlayer\":true}";
+                return "{\"deviceId\":\"jellyfintv\",\"deviceName\":\"Jellyfin TV\",\"appName\":\"Jellyfin TV\",\"appVersion\":\"2.1\",\"nativePlayer\":true}";
             }
         }
 
         @JavascriptInterface
         public void playNative(final String payloadJson) {
             ui.post(() -> {
-                if (nativePlayer != null) nativePlayer.play(payloadJson);
+                if (isFinishing() || isDestroyed()) return;
+                ensureNativePlayer().play(payloadJson);
             });
         }
 
