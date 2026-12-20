@@ -46,6 +46,8 @@ v4 (TV performance optimisations):
 - Cuts TV image decode/GPU load: 1280px quality-80 backdrops (down from 1920px quality-90), 600px logos, bounded caches (60 entries),
   `window.__marqueeTrim()` hook for Android `onTrimMemory()`, TV system fonts, no `drop-shadow` filters, no 12s Hero Ken Burns zoom,
   crisp solid focus borders instead of large blurred glows.
+- Fixes header nav overflow on TV (960×540 CSS viewport): `.mq-nav` is now compact and horizontally scrollable inside `.headerLeft`,
+  and D-pad Left/Right walks cleanly across every library link straight onto SyncPlay, Search, and the Profile icon.
 
 ## Apply v4
 - Script: paste marquee-v4.js into JavaScript Injector > Marquee and save.

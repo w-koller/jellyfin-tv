@@ -5,10 +5,16 @@
 .layout-tv *:focus { outline: none !important; }
 
 /* Header: Marquee's links (Home, libraries, My List) instead of Jellyfin's Home/Favourites tabs */
-.layout-tv .mq-nav { display: flex; gap: .6em; margin-left: 1.2em; }
-.layout-tv .mq-nav a { font-size: 1.1em; padding: .35em .9em; border-radius: 999px; transition: none !important; }
+.layout-tv .headerLeft { min-width: 0; }
+.layout-tv .mq-nav {
+  display: flex; gap: .2em; margin-left: .2em; min-width: 0; flex: 1 1 auto;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 4px;
+}
+.layout-tv .mq-nav::-webkit-scrollbar { display: none; }
+.layout-tv .mq-nav a { font-size: .78em; padding: .28em .58em; border-radius: 999px; flex: 0 0 auto; transition: none !important; }
 .layout-tv .mq-nav a.is-active { box-shadow: inset 0 -3px 0 var(--mq-accent); border-radius: 0; }
-.layout-tv .mq-nav a:focus { background: #fff; color: #000 !important; box-shadow: none; border-radius: 999px; transform: scale(1.08); }
+.layout-tv .mq-nav a:focus { background: #fff; color: #000 !important; box-shadow: none; border-radius: 999px; transform: none !important; }
+.layout-tv .headerRight { flex: 0 0 auto; white-space: nowrap; }
 .layout-tv.mq-has-nav .headerLeft .pageTitle:not(.pageTitleWithLogo) { display: none; }
 .layout-tv.mq-route-home.mq-has-nav .headerTabs { display: none !important; }
 .layout-tv.mq-has-nav #homeTab .mq-libs { display: none !important; }

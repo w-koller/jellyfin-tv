@@ -1018,6 +1018,12 @@
     },
     go: function (el) {
       try { el.focus({ preventScroll: false }); } catch (e) { el.focus(); }
+      if (el.closest && el.closest('.skinHeader')) {
+        if (el.closest('.mq-nav')) {
+          try { el.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'auto' }); } catch (e) {}
+        }
+        return;
+      }
       var r = el.getBoundingClientRect();
       if (r.top < 70 || r.bottom > window.innerHeight - 10) {
         try { el.scrollIntoView({ block: 'center', behavior: 'auto' }); } catch (e) { el.scrollIntoView(); }
@@ -1038,6 +1044,17 @@
       }
       var x = this.centreX(a);
 
+      /* Header: Left/Right walk cleanly across all nav links and right-hand buttons (SyncPlay, Search, Profile),
+         so no library link or the profile icon is ever clipped or skipped */
+      if ((dir === 'left' || dir === 'right') && a.closest('.skinHeader')) {
+        var hdr = a.closest('.skinHeader');
+        var selfH = this;
+        var hitems = $$('.headerLeft > button, .mq-nav a, .headerRight button', hdr).filter(function (el) {
+          return selfH.shown(el) && el.getAttribute('tabindex') !== '-1';
+        });
+        var hi2 = hitems.indexOf(a);
+        if (hi2 !== -1) return hitems[hi2 + (dir === 'right' ? 1 : -1)] || a;
+      }
       /* Home: Down from the top menu goes to the banner's Play button */
       if (home && dir === 'down' && a.closest('.skinHeader') && window.scrollY < 100) return this.heroPlay();
       /* Home: Left/Right stay on the banner's buttons instead of jumping up to the menu */
