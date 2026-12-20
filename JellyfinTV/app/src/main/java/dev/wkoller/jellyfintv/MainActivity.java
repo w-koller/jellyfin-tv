@@ -5,10 +5,12 @@ import android.content.ComponentCallbacks2;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.text.InputType;
 import android.util.DisplayMetrics;
 import android.view.Display;
@@ -18,11 +20,13 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -32,6 +36,15 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Jellyfin TV: a full-screen wrapper around the Jellyfin web interface,
@@ -52,18 +65,21 @@ public class MainActivity extends Activity {
     private static final String PREFS = "jellyfintv";
     private static final String KEY_SERVER = "server_url";
     private static final String KEY_LIMIT_1080P = "limit_1080p";
+    private static final String KEY_NATIVE_PLAYER = "native_player";
     private static final String DEFAULT_SERVER = "http://192.168.68.40:8096";
     private static final long EXIT_WINDOW_MS = 2000;
 
     private FrameLayout root;
     private WebView webView;
     private FrameLayout fullscreenContainer;
+    private NativePlayerController nativePlayer;
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private LinearLayout setupPanel;
     private TextView setupMessage;
     private TextView displayInfoText;
     private EditText serverField;
+    private Button playerModeButton;
     private Button limitButton;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -148,6 +164,47 @@ public class MainActivity extends Activity {
         fullscreenContainer.setVisibility(View.GONE);
         root.addView(fullscreenContainer, matchParent());
 
+        nativePlayer = new NativePlayerController(this, new NativePlayerController.Listener() {
+            @Override
+            public void onPlaybackStarted() {
+                keepAwake = true;
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (webView != null) {
+                    webView.onPause();
+                    webView.pauseTimers();
+                    webView.clearCache(false);
+                    webView.setVisibility(View.GONE);
+                }
+                hideSystemBars();
+            }
+
+            @Override
+            public void onPlaybackStopped(boolean completed) {
+                keepAwake = false;
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (webView != null) {
+                    webView.setVisibility(View.VISIBLE);
+                    webView.onResume();
+                    webView.resumeTimers();
+                    webView.requestFocus();
+                    webView.evaluateJavascript(
+                            "if(window.__jellyfinTvPlayer)window.__jellyfinTvPlayer.onNativePlaybackEnded(" + completed + ");",
+                            null);
+                }
+                hideSystemBars();
+            }
+
+            @Override
+            public void onNextRequested() {
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                            "if(window.__jellyfinTvPlayer)window.__jellyfinTvPlayer.onNativeNext();",
+                            null);
+                }
+            }
+        });
+        root.addView(nativePlayer.getView(), matchParent());
+
         setupPanel = buildSetupPanel();
         setupPanel.setVisibility(View.GONE);
         root.addView(setupPanel, matchParent());
@@ -199,7 +256,7 @@ public class MainActivity extends Activity {
             s.setSafeBrowsingEnabled(false);
         }
         // "SmartTV" makes jellyfin-web treat this as a TV and use its TV layout.
-        s.setUserAgentString(s.getUserAgentString() + " JellyfinTV/1.2 SmartTV");
+        s.setUserAgentString(s.getUserAgentString() + " JellyfinTV/2.0 SmartTV");
 
         wv.addJavascriptInterface(new Host(), "JellyfinTvHost");
 
@@ -207,6 +264,28 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return false; // keep everything inside the app
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (uri == null) return null;
+                String path = uri.getPath();
+                if ("/jellyfintv/nativeshell.js".equals(path)) {
+                    try {
+                        InputStream is = getAssets().open("nativeshell.js");
+                        return new WebResourceResponse("application/javascript", "utf-8", is);
+                    } catch (Exception e) {
+                        return null;
+                    }
+                }
+                if (request.isForMainFrame()
+                        && "GET".equalsIgnoreCase(request.getMethod())
+                        && path != null
+                        && (path.equals("/web") || path.equals("/web/") || path.equals("/web/index.html"))) {
+                    return fetchAndInjectIndexHtml(uri.toString(), request);
+                }
+                return null;
             }
 
             @Override
@@ -270,6 +349,52 @@ public class MainActivity extends Activity {
                 return emptyPoster;
             }
         });
+    }
+
+    private WebResourceResponse fetchAndInjectIndexHtml(String urlStr, WebResourceRequest req) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(8000);
+            String ua = req.getRequestHeaders().get("User-Agent");
+            if (ua != null) conn.setRequestProperty("User-Agent", ua);
+            String cookies = CookieManager.getInstance().getCookie(urlStr);
+            if (cookies != null) conn.setRequestProperty("Cookie", cookies);
+            int code = conn.getResponseCode();
+            String ct = conn.getContentType();
+            if (code != 200 || ct == null || !ct.toLowerCase().contains("text/html")) {
+                return null;
+            }
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            try (InputStream is = conn.getInputStream()) {
+                int n;
+                while ((n = is.read(buf)) != -1) baos.write(buf, 0, n);
+            }
+            String html = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+            String tag = "<script src=\"/jellyfintv/nativeshell.js\"></script>";
+            if (!html.contains("/jellyfintv/nativeshell.js")) {
+                int headIdx = html.indexOf("<head");
+                if (headIdx != -1) {
+                    int close = html.indexOf('>', headIdx);
+                    if (close != -1) {
+                        html = html.substring(0, close + 1) + tag + html.substring(close + 1);
+                    }
+                } else {
+                    html = tag + html;
+                }
+            }
+            return new WebResourceResponse(
+                    "text/html",
+                    "utf-8",
+                    new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     private void exitCustomView() {
@@ -380,8 +505,18 @@ public class MainActivity extends Activity {
         optionsLabel.setText("Playback");
         optionsLabel.setTextColor(Color.rgb(170, 170, 180));
         optionsLabel.setTextSize(16);
-        optionsLabel.setPadding(0, dp(28), 0, 0);
+        optionsLabel.setPadding(0, dp(24), 0, 0);
         panel.addView(optionsLabel, wrap());
+
+        playerModeButton = new Button(this);
+        playerModeButton.setOnClickListener(v -> {
+            boolean on = !nativePlayerEnabled();
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_NATIVE_PLAYER, on).apply();
+            updatePlayerModeButton();
+            if (webView != null) webView.clearCache(false);
+            loadServer();
+        });
+        panel.addView(playerModeButton, wrap());
 
         limitButton = new Button(this);
         limitButton.setOnClickListener(v -> {
@@ -393,8 +528,8 @@ public class MainActivity extends Activity {
         panel.addView(limitButton, wrap());
 
         TextView limitHelp = new TextView(this);
-        limitHelp.setText("On: 4K movies and shows are converted to 1080p, which this TV can play.\n"
-                + "Off: they are sent at full resolution, which may not start on this TV.");
+        limitHelp.setText("Native ExoPlayer direct-plays MKV/HEVC/AC3/EAC3 and pauses WebView for smooth playback.\n"
+                + "Limit 1080p defaults On for 1080p TVs and Off for 4K TVs.");
         limitHelp.setTextColor(Color.rgb(150, 150, 160));
         limitHelp.setTextSize(14);
         limitHelp.setGravity(Gravity.CENTER);
@@ -404,9 +539,10 @@ public class MainActivity extends Activity {
         displayInfoText.setTextColor(Color.rgb(140, 150, 165));
         displayInfoText.setTextSize(14);
         displayInfoText.setGravity(Gravity.CENTER);
-        displayInfoText.setPadding(0, dp(16), 0, 0);
+        displayInfoText.setPadding(0, dp(14), 0, 0);
         panel.addView(displayInfoText, wrap());
 
+        updatePlayerModeButton();
         updateLimitButton();
         updateDisplayInfo();
         return panel;
@@ -426,17 +562,22 @@ public class MainActivity extends Activity {
         return new int[] { dm.widthPixels, dm.heightPixels };
     }
 
+    private boolean is4kDisplay() {
+        int[] sz = physicalDisplaySize();
+        return Math.max(sz[0], sz[1]) >= 3840 || Math.min(sz[0], sz[1]) >= 2160;
+    }
+
     private void updateDisplayInfo() {
         if (displayInfoText == null) return;
         int[] sz = physicalDisplaySize();
-        boolean is4k = Math.max(sz[0], sz[1]) >= 3840 || Math.min(sz[0], sz[1]) >= 2160;
+        boolean is4k = is4kDisplay();
         displayInfoText.setText("Display: " + sz[0] + "\u00d7" + sz[1] + (is4k ? " (4K UI)" : " (1080p UI)"));
     }
 
     private void applyDisplayProfile(WebView view) {
         if (view == null) return;
         int[] sz = physicalDisplaySize();
-        boolean is4k = Math.max(sz[0], sz[1]) >= 3840 || Math.min(sz[0], sz[1]) >= 2160;
+        boolean is4k = is4kDisplay();
         String tier = is4k ? "4k" : "1080p";
         String js = "(function(){var r=document.documentElement;"
                 + "r.classList.toggle('tv-4k'," + is4k + ");"
@@ -448,10 +589,22 @@ public class MainActivity extends Activity {
         view.evaluateJavascript(js, null);
     }
 
-    // ----- 1080p limit -----
+    // ----- playback options -----
+
+    private boolean nativePlayerEnabled() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_NATIVE_PLAYER, true);
+    }
+
+    private void updatePlayerModeButton() {
+        if (playerModeButton != null) {
+            playerModeButton.setText("Video player: " + (nativePlayerEnabled() ? "Native (ExoPlayer)" : "WebView"));
+        }
+    }
 
     private boolean limit1080p() {
-        return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_LIMIT_1080P, true);
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (p.contains(KEY_LIMIT_1080P)) return p.getBoolean(KEY_LIMIT_1080P, true);
+        return !is4kDisplay();
     }
 
     private void updateLimitButton() {
@@ -470,6 +623,8 @@ public class MainActivity extends Activity {
     }
 
     private void showSetup(String message) {
+        updatePlayerModeButton();
+        updateLimitButton();
         updateDisplayInfo();
         setupMessage.setText(message);
         serverField.setText(serverUrl());
@@ -494,6 +649,10 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (nativePlayer != null && nativePlayer.isActive()) {
+            if (nativePlayer.handleKeyEvent(event)) return true;
+            return super.dispatchKeyEvent(event);
+        }
         int code = event.getKeyCode();
         if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
@@ -564,13 +723,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        webView.onResume();
-        webView.resumeTimers();
+        if (nativePlayer == null || !nativePlayer.isActive()) {
+            webView.onResume();
+            webView.resumeTimers();
+        }
     }
 
     @Override
     protected void onPause() {
         // Pauses playback and background trailers when you leave the app.
+        if (nativePlayer != null && nativePlayer.isActive()) {
+            nativePlayer.pauseIfPlaying();
+        }
         webView.onPause();
         webView.pauseTimers();
         keepAwake = false;
@@ -598,6 +762,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
+        if (nativePlayer != null) {
+            nativePlayer.destroy();
+            nativePlayer = null;
+        }
         if (webView != null) {
             root.removeView(webView);
             webView.destroy();
@@ -615,6 +783,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setKeepAwake(final boolean awake) {
             ui.post(() -> {
+                if (nativePlayer != null && nativePlayer.isActive()) return;
                 if (awake == keepAwake) return;
                 keepAwake = awake;
                 if (awake) {
@@ -625,6 +794,52 @@ public class MainActivity extends Activity {
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 }
             });
+        }
+
+        @JavascriptInterface
+        public boolean isNativePlayerEnabled() {
+            return nativePlayerEnabled();
+        }
+
+        @JavascriptInterface
+        public boolean isLimit1080p() {
+            return limit1080p();
+        }
+
+        @JavascriptInterface
+        public String getDeviceInfo() {
+            try {
+                String aid = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+                if (aid == null || aid.isEmpty()) aid = "jellyfintv";
+                JSONObject o = new JSONObject();
+                o.put("deviceId", "jellyfintv-" + aid);
+                o.put("deviceName", Build.MODEL != null && !Build.MODEL.isEmpty() ? Build.MODEL + " (Jellyfin TV)" : "Jellyfin TV");
+                o.put("appName", "Jellyfin TV");
+                o.put("appVersion", "2.0");
+                o.put("nativePlayer", nativePlayerEnabled());
+                return o.toString();
+            } catch (Exception e) {
+                return "{\"deviceId\":\"jellyfintv\",\"deviceName\":\"Jellyfin TV\",\"appName\":\"Jellyfin TV\",\"appVersion\":\"2.0\",\"nativePlayer\":true}";
+            }
+        }
+
+        @JavascriptInterface
+        public void playNative(final String payloadJson) {
+            ui.post(() -> {
+                if (nativePlayer != null) nativePlayer.play(payloadJson);
+            });
+        }
+
+        @JavascriptInterface
+        public void stopNative() {
+            ui.post(() -> {
+                if (nativePlayer != null) nativePlayer.stop(false);
+            });
+        }
+
+        @JavascriptInterface
+        public void exitApp() {
+            ui.post(MainActivity.this::finish);
         }
     }
 }
