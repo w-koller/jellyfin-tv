@@ -5,9 +5,7 @@ TV remote. This folder has two parts that work together:
 
 1. **`JellyfinTV/`**: a small custom Android TV app (`dev.wkoller.jellyfintv`)
    that wraps jellyfin-web full-screen in a WebView, tuned for a remote.
-2. **`marquee/`**: versioned copies of "Marquee", a custom script + CSS that
-   live on the Jellyfin **server** (not in the app). Its TV section restyles
-   jellyfin-web's TV layout and fixes remote (D-pad) navigation.
+2. **`vitrine/`** (historical snapshots in **`marquee/`**): **Vitrine** (formerly Marquee), a custom Apple TV+ Minimal (Cinema Glass) script + CSS that live on the Jellyfin **server** (not in the app). Works automatically on Desktop, Mobile, the official **LG webOS TV app** (no companion app required on LG), and **Jellyfin TV+** on Android TV / Google TV.
 
 Tracked in git (`w-koller/jellyfin-tv`). Version history for Marquee is still
 kept as separate files (see below) for easy copy-paste rollback on the server,
@@ -80,23 +78,19 @@ How it works (`MainActivity` + `NativePlayerController` + `nativeshell.js`):
   TV app with the official web-wrapper app. It's superseded by JellyfinTV;
   `build-and-install.sh` offers to remove `org.jellyfin.mobile` afterwards.
 
-## Marquee (`marquee/`)
+## Vitrine (`vitrine/` & `marquee/` history)
 
-Read `marquee/README-TV.md` first: it has the version table, what each version
-changed, and the apply/rollback steps.
+Production files for copy-paste deployment live in `vitrine/` (`vitrine.js` + `vitrine.css`). Historical version snapshots live in `marquee/` (read `marquee/README-TV.md` for version history and rollback steps).
 
 - Lives on the Jellyfin server, applied by hand: the script goes in
-  Dashboard > JavaScript Injector > "Marquee"; the TV CSS is the tail of
-  Dashboard > Branding > Custom CSS (moved from General in Jellyfin 12.4), from
-  the line `/* ===== Marquee: TV layout` to the end.
-- **Live version: v6** (`marquee-v6.js` + `marquee-base-v6.css` +
-  `marquee-tv-section-v6.css`, applied 21 Dec 2026 — Apple TV+ Minimal Cinema
-  Glass theme & Option A Web Video Player).
-  Rollback copies: `marquee-before-tv.*`, v1–v5 (`marquee-v5.js`,
-  `marquee-tv-section-v5.css`). `server-branding-before-v3.json` is the full
-  server branding snapshot from just before v3.
-- New work = a new version (`marquee-v7.js`, `marquee-tv-section-v7.css`, etc.) plus
-  a row and notes in `README-TV.md`. Don't edit the live/rollback files.
+  Dashboard > JavaScript Injector > "Vitrine"; the full CSS (`vitrine/vitrine.css`)
+  goes in Dashboard > Branding > Custom CSS (moved from General in Jellyfin 12.4).
+- **Live version: Vitrine (v6)** (`vitrine/vitrine.js` + `vitrine/vitrine.css`,
+  applied 21 Dec 2026 — Apple TV+ Minimal Cinema Glass theme, ambient TV backdrops,
+  & Option A Web Video Player).
+  Rollback copies: `marquee/marquee-before-tv.*`, v1–v5.
+- Note: LG webOS TV app picks up Vitrine automatically; `Jellyfin TV+` is only
+  needed on Android TV and Google TV devices.
 - All TV changes must be scoped to Jellyfin's TV layout: `html.layout-tv` in
   CSS, `tv()` in the script. Desktop and phone must stay unchanged.
 - Script settings are in the `CFG` object at the top; Marquee keeps its own
