@@ -13,7 +13,7 @@ Everything new only applies in Jellyfin's TV layout (`html.layout-tv`); desktop 
 | v3 | marquee-v3.js | marquee-tv-section-v3.css | replaced |
 | v4 | marquee-v4.js | marquee-tv-section-v4.css | rollback (applied 20 Dec 2026) |
 | v5 | marquee-v5.js | marquee-tv-section-v5.css | rollback (applied 21 Dec 2026) |
-| v6 | marquee-v6.js | marquee-base-v6.css + marquee-tv-section-v6.css (full Custom CSS) | **live** (Apple TV+ Minimal Cinema Glass + Option A Web Player) |
+| v6 (Vitrine) | `../vitrine/vitrine.js` (`marquee-v6.js`) | `../vitrine/vitrine.css` (`marquee-base-v6.css` + `marquee-tv-section-v6.css`) | **live** (renamed to **Vitrine**, applied 21 Dec 2026) |
 
 server-branding-before-v3.json is the server's full branding settings (all Custom CSS) just before v3 was applied.
 
