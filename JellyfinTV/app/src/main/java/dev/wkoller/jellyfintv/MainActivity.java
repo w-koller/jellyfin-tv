@@ -5,6 +5,8 @@ import android.content.ComponentCallbacks2;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -213,7 +215,7 @@ public class MainActivity extends Activity {
             s.setSafeBrowsingEnabled(false);
         }
         // "SmartTV" makes jellyfin-web treat this as a TV and use its TV layout.
-        s.setUserAgentString(s.getUserAgentString() + " JellyfinTV/2.1 SmartTV");
+        s.setUserAgentString(s.getUserAgentString() + " JellyfinTV/2.2 SmartTV");
 
         wv.addJavascriptInterface(new Host(), "JellyfinTvHost");
 
@@ -429,6 +431,15 @@ public class MainActivity extends Activity {
                             null);
                 }
             }
+
+            @Override
+            public void onPrevRequested() {
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                            "if(window.__jellyfinTvPlayer)window.__jellyfinTvPlayer.onNativePrev();",
+                            null);
+                }
+            }
         });
         int insertIdx = setupPanel != null ? root.indexOfChild(setupPanel) : -1;
         root.addView(nativePlayer.getView(), insertIdx, matchParent());
@@ -450,37 +461,76 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER);
-        panel.setBackgroundColor(Color.rgb(16, 18, 24));
-        int pad = dp(48);
-        panel.setPadding(pad, pad, pad, pad);
+        panel.setBackground(new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] { Color.rgb(24, 27, 38), Color.rgb(11, 13, 19) }));
+        int pad = dp(36);
+        panel.setPadding(pad, dp(16), pad, dp(16));
+
+        LinearLayout headerRow = new LinearLayout(this);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER);
 
         TextView title = new TextView(this);
-        title.setText("Jellyfin TV");
+        title.setText("Jellyfin TV+");
         title.setTextColor(Color.WHITE);
         title.setTextSize(32);
-        title.setGravity(Gravity.CENTER);
-        panel.addView(title, wrap());
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        headerRow.addView(title);
+
+        TextView verBadge = new TextView(this);
+        verBadge.setText("v2.2");
+        verBadge.setTextColor(Color.rgb(175, 210, 245));
+        verBadge.setTextSize(13);
+        verBadge.setTypeface(Typeface.DEFAULT_BOLD);
+        verBadge.setPadding(dp(10), dp(4), dp(10), dp(4));
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setColor(Color.argb(140, 46, 52, 72));
+        badgeBg.setStroke(dp(1), Color.argb(90, 170, 92, 195));
+        badgeBg.setCornerRadius(dp(999));
+        verBadge.setBackground(badgeBg);
+        LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vLp.setMargins(dp(12), dp(4), 0, 0);
+        headerRow.addView(verBadge, vLp);
+        panel.addView(headerRow, wrap());
 
         setupMessage = new TextView(this);
-        setupMessage.setTextColor(Color.rgb(200, 200, 210));
-        setupMessage.setTextSize(18);
+        setupMessage.setTextColor(Color.rgb(190, 196, 210));
+        setupMessage.setTextSize(16);
         setupMessage.setGravity(Gravity.CENTER);
-        setupMessage.setPadding(0, dp(12), 0, dp(24));
+        setupMessage.setPadding(0, dp(6), 0, dp(12));
         panel.addView(setupMessage, wrap());
 
+        // Card container for clean grouping
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setPadding(dp(28), dp(16), dp(28), dp(16));
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(Color.argb(180, 24, 27, 36));
+        cardBg.setStroke(dp(1), Color.argb(45, 255, 255, 255));
+        cardBg.setCornerRadius(dp(14));
+        card.setBackground(cardBg);
+
         TextView label = new TextView(this);
-        label.setText("Server address");
-        label.setTextColor(Color.rgb(170, 170, 180));
-        label.setTextSize(16);
-        panel.addView(label, wrap());
+        label.setText("SERVER ADDRESS");
+        label.setTextColor(Color.rgb(155, 165, 185));
+        label.setTextSize(12);
+        label.setTypeface(Typeface.DEFAULT_BOLD);
+        label.setLetterSpacing(0.12f);
+        card.addView(label, wrap());
 
         serverField = new EditText(this);
         serverField.setSingleLine(true);
         serverField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         serverField.setImeOptions(EditorInfo.IME_ACTION_GO);
         serverField.setTextColor(Color.WHITE);
-        serverField.setTextSize(20);
-        serverField.setMinWidth(dp(520));
+        serverField.setTextSize(19);
+        serverField.setMinWidth(dp(500));
+        serverField.setPadding(dp(18), dp(12), dp(18), dp(12));
+        styleSetupField(serverField, false);
+        serverField.setOnFocusChangeListener((v, hasFocus) -> styleSetupField(serverField, hasFocus));
         serverField.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
                 saveAndConnect();
@@ -488,78 +538,128 @@ public class MainActivity extends Activity {
             }
             return false;
         });
-        panel.addView(serverField, wrap());
+        LinearLayout.LayoutParams fieldLp = wrap();
+        fieldLp.setMargins(dp(8), dp(8), dp(8), dp(6));
+        card.addView(serverField, fieldLp);
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.CENTER);
-        buttons.setPadding(0, dp(24), 0, 0);
+        buttons.setPadding(0, dp(14), 0, 0);
 
-        Button connect = new Button(this);
-        connect.setText("Connect");
-        connect.setOnClickListener(v -> saveAndConnect());
-        buttons.addView(connect, wrap());
-
-        Button reset = new Button(this);
-        reset.setText("Use default");
-        reset.setOnClickListener(v -> serverField.setText(DEFAULT_SERVER));
-        buttons.addView(reset, wrap());
-
-        Button reload = new Button(this);
-        reload.setText("Reload app");
-        reload.setOnClickListener(v -> {
+        buttons.addView(makeSetupButton("Connect", true, v -> saveAndConnect()));
+        buttons.addView(makeSetupButton("Use Default", false, v -> serverField.setText(DEFAULT_SERVER)));
+        buttons.addView(makeSetupButton("Reload App", false, v -> {
             if (webView != null) webView.clearCache(false);
             loadServer();
-        });
-        buttons.addView(reload, wrap());
-
-        panel.addView(buttons, wrap());
+        }));
+        card.addView(buttons, wrap());
 
         TextView optionsLabel = new TextView(this);
-        optionsLabel.setText("Playback");
-        optionsLabel.setTextColor(Color.rgb(170, 170, 180));
-        optionsLabel.setTextSize(16);
-        optionsLabel.setPadding(0, dp(24), 0, 0);
-        panel.addView(optionsLabel, wrap());
+        optionsLabel.setText("PLAYBACK");
+        optionsLabel.setTextColor(Color.rgb(155, 165, 185));
+        optionsLabel.setTextSize(12);
+        optionsLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        optionsLabel.setLetterSpacing(0.12f);
+        optionsLabel.setPadding(0, dp(14), 0, dp(4));
+        card.addView(optionsLabel, wrap());
 
-        playerModeButton = new Button(this);
-        playerModeButton.setOnClickListener(v -> {
+        LinearLayout togglesRow = new LinearLayout(this);
+        togglesRow.setOrientation(LinearLayout.HORIZONTAL);
+        togglesRow.setGravity(Gravity.CENTER);
+
+        playerModeButton = makeSetupButton("", false, v -> {
             boolean on = !nativePlayerEnabled();
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_NATIVE_PLAYER, on).apply();
             updatePlayerModeButton();
             if (webView != null) webView.clearCache(false);
             loadServer();
         });
-        panel.addView(playerModeButton, wrap());
+        togglesRow.addView(playerModeButton);
 
-        limitButton = new Button(this);
-        limitButton.setOnClickListener(v -> {
+        limitButton = makeSetupButton("", false, v -> {
             boolean on = !limit1080p();
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_LIMIT_1080P, on).apply();
             updateLimitButton();
             applyVideoLimit(webView);
         });
-        panel.addView(limitButton, wrap());
+        togglesRow.addView(limitButton);
+        card.addView(togglesRow, wrap());
 
         TextView limitHelp = new TextView(this);
-        limitHelp.setText("Native ExoPlayer direct-plays MKV/HEVC/AC3/EAC3 and pauses WebView for smooth playback.\n"
+        limitHelp.setText("Native ExoPlayer direct-plays MKV/HEVC/AC3/EAC3 with 0% WebView CPU.\n"
                 + "Limit 1080p defaults On for 1080p TVs and Off for 4K TVs.");
-        limitHelp.setTextColor(Color.rgb(150, 150, 160));
-        limitHelp.setTextSize(14);
+        limitHelp.setTextColor(Color.rgb(145, 152, 168));
+        limitHelp.setTextSize(13);
         limitHelp.setGravity(Gravity.CENTER);
-        panel.addView(limitHelp, wrap());
+        limitHelp.setPadding(0, dp(12), 0, 0);
+        card.addView(limitHelp, wrap());
 
         displayInfoText = new TextView(this);
-        displayInfoText.setTextColor(Color.rgb(140, 150, 165));
-        displayInfoText.setTextSize(14);
+        displayInfoText.setTextColor(Color.rgb(140, 175, 210));
+        displayInfoText.setTextSize(13);
+        displayInfoText.setTypeface(Typeface.DEFAULT_BOLD);
         displayInfoText.setGravity(Gravity.CENTER);
-        displayInfoText.setPadding(0, dp(14), 0, 0);
-        panel.addView(displayInfoText, wrap());
+        displayInfoText.setPadding(0, dp(10), 0, 0);
+        card.addView(displayInfoText, wrap());
+
+        panel.addView(card, wrap());
 
         updatePlayerModeButton();
         updateLimitButton();
         updateDisplayInfo();
         return panel;
+    }
+
+    private void styleSetupField(EditText field, boolean focused) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(10));
+        bg.setColor(focused ? Color.rgb(40, 44, 58) : Color.rgb(30, 33, 44));
+        bg.setStroke(dp(focused ? 2 : 1), focused ? Color.WHITE : Color.argb(70, 255, 255, 255));
+        field.setBackground(bg);
+    }
+
+    private Button makeSetupButton(String label, boolean primary, View.OnClickListener click) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(15);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setPadding(dp(22), dp(10), dp(22), dp(10));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        styleSetupButton(b, primary, false);
+        b.setOnFocusChangeListener((v, hasFocus) -> {
+            styleSetupButton(b, primary, hasFocus);
+            v.animate().scaleX(hasFocus ? 1.06f : 1.0f).scaleY(hasFocus ? 1.06f : 1.0f).setDuration(100).start();
+        });
+        b.setOnClickListener(click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(6), dp(4), dp(6), dp(4));
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void styleSetupButton(Button b, boolean primary, boolean focused) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(999));
+        if (focused) {
+            bg.setColor(Color.WHITE);
+            bg.setStroke(dp(2), Color.WHITE);
+            b.setTextColor(Color.BLACK);
+        } else if (primary) {
+            bg.setColor(Color.rgb(229, 9, 20));
+            bg.setStroke(dp(1), Color.argb(120, 255, 255, 255));
+            b.setTextColor(Color.WHITE);
+        } else {
+            bg.setColor(Color.argb(190, 48, 52, 66));
+            bg.setStroke(dp(1), Color.argb(65, 255, 255, 255));
+            b.setTextColor(Color.rgb(235, 238, 245));
+        }
+        b.setBackground(bg);
     }
 
     // ----- display resolution (1080p vs 4K) -----
@@ -830,13 +930,13 @@ public class MainActivity extends Activity {
                 if (aid == null || aid.isEmpty()) aid = "jellyfintv";
                 JSONObject o = new JSONObject();
                 o.put("deviceId", "jellyfintv-" + aid);
-                o.put("deviceName", Build.MODEL != null && !Build.MODEL.isEmpty() ? Build.MODEL + " (Jellyfin TV)" : "Jellyfin TV");
-                o.put("appName", "Jellyfin TV");
-                o.put("appVersion", "2.1");
+                o.put("deviceName", Build.MODEL != null && !Build.MODEL.isEmpty() ? Build.MODEL + " (Jellyfin TV+)" : "Jellyfin TV+");
+                o.put("appName", "Jellyfin TV+");
+                o.put("appVersion", "2.2");
                 o.put("nativePlayer", nativePlayerEnabled());
                 return o.toString();
             } catch (Exception e) {
-                return "{\"deviceId\":\"jellyfintv\",\"deviceName\":\"Jellyfin TV\",\"appName\":\"Jellyfin TV\",\"appVersion\":\"2.1\",\"nativePlayer\":true}";
+                return "{\"deviceId\":\"jellyfintv\",\"deviceName\":\"Jellyfin TV+\",\"appName\":\"Jellyfin TV+\",\"appVersion\":\"2.2\",\"nativePlayer\":true}";
             }
         }
 

@@ -10,8 +10,9 @@ Everything new only applies in Jellyfin's TV layout (`html.layout-tv`); desktop 
 | before TV | marquee-before-tv.js | marquee-before-tv.css (whole Custom CSS) | rollback |
 | v1 | marquee.js | marquee-tv-section.css | replaced |
 | v2 | marquee-v2.js | marquee-tv-section-v2.css | replaced |
-| v3 | marquee-v3.js | marquee-tv-section-v3.css | replaced (rollback) |
-| v4 | marquee-v4.js | marquee-tv-section-v4.css | **live** (applied 20 Dec 2026 on Jellyfin 12.4) |
+| v3 | marquee-v3.js | marquee-tv-section-v3.css | replaced |
+| v4 | marquee-v4.js | marquee-tv-section-v4.css | rollback (applied 20 Dec 2026) |
+| v5 | marquee-v5.js | marquee-tv-section-v5.css | **live** (applied 21 Dec 2026 on Jellyfin 12.4) |
 
 server-branding-before-v3.json is the server's full branding settings (all Custom CSS) just before v3 was applied.
 
@@ -51,13 +52,21 @@ v4 (TV performance optimisations):
 - Adds 1080p vs 4K display recognition (`html.tv-1080p` / `html.tv-4k`, detected natively from Android `Display.Mode` in `JellyfinTV`
   with a JS fallback): normalises Android TV's 2× DPR double-scaling, keeps the Hero logo clear of the header, keeps the clock single-line,
   and adapts card density and backdrop resolution for 1080p vs 4K panels.
+v5 (ambient TV background backdrops):
+- Auto-enables Jellyfin's `Backdrops` user display setting on TV (`enableBackdrops`, respects manual toggle off in Display settings).
+- Uncovers background backdrops behind Home, Libraries, and Details (including below-the-fold Episodes/Cast/More Like This) via a
+  double-buffered GPU-composited `.mq-bg` layer at negative z-index (no stacking context on `.skinBody`, keeping A-Z picker above header).
+- Dynamically cross-fades the background backdrop to the focused movie/show on D-pad navigation (220ms debounce, off-screen preload,
+  960px on 1080p / 1280px on 4K, landscape-safe image selection, no blur filters, fully hidden/cleared during video playback).
+- Softly blends Hero and Details top backdrops into the ambient page background with vertical masks.
 
-## Apply v4
-- Script: paste marquee-v4.js into Dashboard > JavaScript Injector > Marquee and save.
-- CSS: in Dashboard > Branding > Custom CSS (moved from General in Jellyfin 12.4), replace everything from "/* ===== Marquee: TV layout" to the end with marquee-tv-section-v4.css.
-- Refresh the app on the TV (Back twice to exit, then reopen — or use Menu > Reload app in JellyfinTV v1.2+).
+## Apply v5
+- Script: paste marquee-v5.js into Dashboard > JavaScript Injector > Marquee and save.
+- CSS: in Dashboard > Branding > Custom CSS (moved from General in Jellyfin 12.4), replace everything from "/* ===== Marquee: TV layout" to the end with marquee-tv-section-v5.css.
+- Refresh the app on the TV (Back twice to exit, then reopen — or use Menu > Reload app in Jellyfin TV+).
 
 ## Roll back
+- To v4: paste marquee-v4.js / marquee-tv-section-v4.css the same way.
 - To v3: paste marquee-v3.js / marquee-tv-section-v3.css the same way.
 - To v2: paste marquee-v2.js / marquee-tv-section-v2.css the same way.
 - To before TV: paste marquee-before-tv.js into the script, and delete everything from "/* ===== Marquee: TV layout"

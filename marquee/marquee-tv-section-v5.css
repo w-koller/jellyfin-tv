@@ -1,0 +1,269 @@
+/* ===== Marquee: TV layout (Jellyfin TV app on the Kitchen TV, remote control) ===== */
+/* Everything here only applies in Jellyfin's TV layout. The TV has no touch or mouse: the remote moves a
+   highlight, so whatever is selected must be unmistakable from across the room. */
+.layout-tv { --mq-focus: #fff; --mq-glow: 0 0 0 4px #fff; }
+.layout-tv *:focus { outline: none !important; }
+
+/* Header: Marquee's links (Home, libraries, My List) instead of Jellyfin's Home/Favourites tabs */
+.layout-tv .headerTop { align-items: center !important; }
+.layout-tv .headerLeft { min-width: 0; align-items: center; }
+.layout-tv.mq-has-nav .headerLeft .pageTitleWithLogo {
+  width: 2.2em !important; min-width: 2.2em !important; margin-right: .2em !important; flex: 0 0 auto;
+}
+.layout-tv .mq-nav {
+  display: flex; gap: .15em; margin-left: .15em; min-width: 0; flex: 1 1 auto;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 3px 4px;
+}
+.layout-tv .mq-nav::-webkit-scrollbar { display: none; }
+.layout-tv .mq-nav a { font-size: .88em; padding: .24em .52em; border-radius: 999px; flex: 0 0 auto; transition: none !important; }
+.layout-tv .mq-nav a.is-active { box-shadow: inset 0 -3px 0 var(--mq-accent); border-radius: 0; }
+.layout-tv .mq-nav a:focus { background: #fff; color: #000 !important; box-shadow: none; border-radius: 999px; transform: none !important; }
+.layout-tv .headerRight { flex: 0 0 auto; white-space: nowrap; align-items: center; }
+.layout-tv .currentTimeText { white-space: nowrap !important; font-size: .95em !important; margin-left: .35em !important; }
+.layout-tv.mq-has-nav .headerLeft .pageTitle:not(.pageTitleWithLogo) { display: none; }
+.layout-tv.mq-route-home.mq-has-nav .headerTabs { display: none !important; }
+.layout-tv.mq-has-nav #homeTab .mq-libs { display: none !important; }
+.layout-tv.mq-route-details .skinHeader { position: absolute !important; left: 0; right: 0; top: 0; }
+.layout-tv .headerButton:focus, .layout-tv .paper-icon-button-light:focus {
+  background: #fff !important; color: #000 !important; border-radius: 50%; transform: scale(1.15);
+}
+.layout-tv .headerButton:focus .material-icons, .layout-tv .paper-icon-button-light:focus .material-icons { color: #000 !important; }
+
+/* Tiles: the selected one grows and gets a crisp white frame */
+.layout-tv .emby-scroller { padding-top: 1.4em !important; padding-bottom: 1.4em !important; margin-top: -1em !important; margin-bottom: -1em !important; }
+.layout-tv .card .cardBox { transition: transform .08s ease-out !important; }
+.layout-tv .card:focus { z-index: 5; position: relative; }
+.layout-tv .card:focus .cardBox { transform: scale(1.14) !important; }
+.layout-tv .card:focus .cardText-first { color: #fff !important; font-weight: 700; }
+.layout-tv .card:focus .cardText { color: #fff !important; }
+
+/* Buttons: the selected one turns solid white and grows */
+.layout-tv .mq-btn { background: rgba(109,109,110,.7); color: #fff; transition: none !important; }
+.layout-tv .mq-btn:focus { background: #fff; color: #000; transform: scale(1.1); box-shadow: none !important; }
+.layout-tv .mq-round:focus { background: #fff; color: #000; border-color: #fff; transform: scale(1.18); box-shadow: none !important; }
+.layout-tv .itemDetailPage .btnPlay { background: rgba(109,109,110,.7) !important; color: #fff !important; }
+.layout-tv .itemDetailPage .detailButton:focus,
+.layout-tv .itemDetailPage .btnPlay:focus {
+  background: #fff !important; color: #000 !important; border-color: #fff !important;
+  transform: scale(1.18); box-shadow: none !important;
+}
+.layout-tv .itemDetailPage .btnPlay:focus { transform: scale(1.1); }
+
+/* Everything else the remote can land on (lists, menus, settings, dialogs, tabs, fields) */
+.layout-tv .emby-button:not(.card):not(.detailButton):not(.headerButton):focus,
+.layout-tv .emby-tab-button:focus,
+.layout-tv .sectionTitle-link:focus,
+.layout-tv .emby-select:focus, .layout-tv .emby-input:focus, .layout-tv .emby-textarea:focus {
+  box-shadow: var(--mq-glow) !important; border-radius: 6px;
+}
+.layout-tv .emby-tab-button:focus { color: #fff !important; background: rgba(255,255,255,.15) !important; }
+.layout-tv .listItem:focus, .layout-tv .actionSheetMenuItem:focus, .layout-tv .navMenuOption:focus,
+.layout-tv .listItem-button:focus {
+  background: #fff !important; color: #000 !important; border-radius: 6px; transform: scale(1.02);
+}
+.layout-tv .listItem:focus *, .layout-tv .actionSheetMenuItem:focus *, .layout-tv .navMenuOption:focus * { color: #000 !important; }
+.layout-tv .emby-checkbox:focus + span + .checkboxOutline,
+.layout-tv .emby-checkbox:focus + .checkboxLabel + .checkboxOutline { box-shadow: var(--mq-glow) !important; }
+.layout-tv .sectionTitle-link:focus .sectionTitle { color: #fff !important; }
+
+/* Preview of the selected tile: a compact strip beside the tile, never over the tile itself */
+.mq-pop--tv {
+  pointer-events: none; display: flex; align-items: stretch;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.65), 0 8px 18px rgba(0,0,0,.75) !important;
+  transform: none !important;
+  transition: opacity .12s ease !important;
+}
+.mq-pop--tv .mq-pop__media { width: 56%; flex: none; }
+.mq-pop--tv .mq-pop__media::after { background: linear-gradient(90deg, rgba(24,24,24,0) 60%, rgba(24,24,24,.95) 100%), linear-gradient(0deg, rgba(24,24,24,.7) 0%, rgba(24,24,24,0) 40%); }
+.mq-pop--tv .mq-pop__body { flex: 1; min-width: 0; padding: .8em 1em; display: flex; flex-direction: column; justify-content: center; }
+.mq-pop--tv .mq-pop__actions { display: none; }
+.mq-pop--tv .mq-pop__name { margin-top: 0; }
+
+/* Details pages: full-width backdrop and trailer behind the logo, as on desktop */
+.layout-tv .itemDetailPage { padding-top: 0 !important; }
+.layout-tv .itemDetailPage .itemBackdrop {
+  display: block !important; height: 82vh !important; position: relative; overflow: hidden;
+  background-size: cover; background-repeat: no-repeat; background-attachment: scroll !important;
+  background-position: center 20% !important;
+}
+.layout-tv .itemDetailPage .itemBackdrop::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background:
+    linear-gradient(77deg, rgba(20,20,20,.92) 0%, rgba(20,20,20,.6) 34%, rgba(20,20,20,0) 64%),
+    linear-gradient(0deg, var(--mq-bg) 0%, rgba(20,20,20,.65) 18%, rgba(20,20,20,0) 44%),
+    linear-gradient(180deg, rgba(0,0,0,.5) 0%, rgba(0,0,0,0) 16%);
+}
+.layout-tv .itemDetailPage .detailLogo {
+  display: block !important; position: absolute; left: 4% !important; right: auto !important; top: 16vh !important;
+  width: 36vw !important; height: 22vh !important; z-index: 2;
+  background-position: left bottom !important; background-size: contain; background-repeat: no-repeat;
+  filter: none !important;
+}
+.layout-tv .itemDetailPage .detailLogo.hide { display: none !important; }
+.layout-tv .itemDetailPage .detailImageContainer { display: none !important; }
+.layout-tv .itemDetailPage .detailPagePrimaryContainer { background: transparent !important; }
+.layout-tv .itemDetailPage .detailRibbon {
+  display: flex !important; position: relative; background: transparent !important;
+  flex-direction: column; align-items: flex-start !important;
+  margin-top: -42vh !important; padding-left: 4% !important; padding-right: 4% !important; height: auto !important;
+  z-index: 3;
+}
+.layout-tv .itemDetailPage .infoWrapper { width: min(60%, 900px); }
+.layout-tv .mq-has-logo .nameContainer { display: none !important; }
+.layout-tv .itemDetailPage .mainDetailButtons { margin: 1em 0 0 !important; gap: .45em; flex-wrap: wrap; padding: .4em 0; }
+.layout-tv .itemDetailPage .detailPagePrimaryContent,
+.layout-tv .itemDetailPage .detailPageSecondaryContainer { padding-left: 4% !important; padding-right: 4% !important; }
+.layout-tv .itemDetailPage .detailPageContent { padding-left: 0 !important; }
+
+/* ----- v3: remote-navigation fixes ----- */
+/* Selected tile: one white frame drawn on the picture itself (Jellyfin's blue border and the outer ring
+   used to stack up and look lopsided), and room in each row so the enlarged first tile isn't cut off */
+.layout-tv .card:focus { contain: none !important; } /* Jellyfin's contain:content clipped the enlarged tile */
+.layout-tv .card:focus .cardBox:not(.visualCardBox) .cardScalable,
+.layout-tv .card:focus .cardBox.visualCardBox { border-color: transparent !important; }
+.layout-tv .card:focus .cardScalable { box-shadow: none !important; }
+.layout-tv .card:focus .cardImageContainer { outline: 4px solid #fff !important; outline-offset: -4px; }
+.layout-tv .emby-scroller { margin-left: -1.6em !important; }
+.layout-tv .emby-scroller > .scrollSlider { padding-left: 1.6em !important; }
+
+/* Library A-Z picker: fit every letter between the header and the bottom of the screen */
+.layout-tv .alphaPicker-fixed-right { top: 4.4em !important; bottom: .4em !important; transform: none !important; z-index: 1001 !important; } /* above the header, whose background hid the top letters */
+.layout-tv .alphaPicker-fixed-right .alphaPickerRow { height: 100%; display: flex; flex-direction: column; justify-content: space-between; }
+.layout-tv .alphaPickerButton-tv.alphaPickerButton-vertical { font-size: .82em !important; line-height: 1 !important; height: auto !important; padding: .05em .35em !important; border-radius: 4px; }
+.layout-tv .alphaPickerButton-tv:focus { background: #fff !important; color: #000 !important; transform: scale(1.35); }
+/* Row title links ("Action & Adventure >") and genre links: Marquee's white highlight instead of Jellyfin's blue */
+.layout-tv a.more:focus, .layout-tv .sectionTitle-link:focus, .layout-tv a.button-link:focus {
+  background: #fff !important; color: #000 !important; border-radius: 6px;
+}
+.layout-tv a.more:focus *, .layout-tv .sectionTitle-link:focus *, .layout-tv a.button-link:focus * { color: #000 !important; }
+/* The letter that is filtering the library stays lit, so it's clear the list is filtered */
+.layout-tv .alphaPickerButton-selected { background: var(--mq-accent, #e50914) !important; color: #fff !important; }
+
+/* ----- v4: TV performance optimisations ----- */
+/* Use local TV system fonts instead of fetching/rasterising 5 Google Fonts Inter weights */
+.layout-tv { --mq-font: Roboto, "Noto Sans", system-ui, sans-serif; }
+
+/* Disable expensive offscreen blur filters (drop-shadow) on logos */
+.layout-tv .mq-hero__logo,
+.layout-tv .mq-pop__logo { filter: none !important; }
+
+/* Kill 12s continuous Ken Burns zoom, fade-in keyframe, and layout-thrashing max-height transition */
+.layout-tv .mq-hero__img { transition: opacity .35s ease !important; transform: none !important; }
+.layout-tv .mq-hero.is-ready .mq-hero__img { transform: none !important; }
+.layout-tv .mq-hero__fade { animation: none !important; }
+.layout-tv .mq-hero__logo,
+.layout-tv .mq-hero__title { transition: none !important; }
+.layout-tv .mq-hero__overview { transition: opacity .25s ease !important; }
+.layout-tv .mq-hero.is-playing .mq-hero__overview { max-height: 6em !important; opacity: 0; }
+
+/* Remove slow non-essential transitions on TV */
+.layout-tv .cardScalable,
+.layout-tv .skinHeader,
+.layout-tv .listItem { transition: none !important; }
+
+/* Drop Marquee layers completely while full-screen video playback is active */
+.layout-tv.mq-video-playing .mq-hero,
+.layout-tv.mq-video-playing .mq-pop { display: none !important; }
+
+/* ----- v4: 1080p vs 4K display-aware TV UI scaling ----- */
+/* Android TV WebView renders 1920x1080 UI at 320dpi (960x540 CSS px, dpr=2) while jellyfin-web's
+   layout-tv sets a 20px root font-size designed for 1920x1080 CSS px (dpr=1). Normalise root scale
+   for both 1080p (larger 10-foot UI) and 4K (crisper, roomier living-room UI) displays. */
+@media (max-width: 1100px) {
+  html.layout-tv, html.layout-tv.tv-1080p { font-size: 15px !important; }
+  html.layout-tv.tv-4k { font-size: 13px !important; }
+}
+@media (min-width: 1101px) and (max-width: 1600px) {
+  html.layout-tv, html.layout-tv.tv-1080p { font-size: 17.5px !important; }
+  html.layout-tv.tv-4k { font-size: 15.5px !important; }
+}
+@media (min-width: 1601px) {
+  html.layout-tv, html.layout-tv.tv-1080p { font-size: 21px !important; }
+  html.layout-tv.tv-4k { font-size: 19px !important; }
+}
+
+/* Hero banner: never collide with the top header; leave room for the first row (including titles) below */
+.layout-tv .mq-hero {
+  height: 70vh !important; min-height: 0 !important; margin-bottom: -3.5vh !important;
+  font-size: clamp(9.5px, 1.02vw, 22px) !important;
+}
+.layout-tv.tv-4k .mq-hero {
+  height: 67vh !important; margin-bottom: -3vh !important;
+  font-size: clamp(8.5px, 0.92vw, 20px) !important;
+}
+.layout-tv .mq-hero__info { bottom: calc(3.5vh + 7%) !important; width: 44% !important; }
+.layout-tv .mq-hero__logo { max-height: 17vh !important; width: 22em !important; }
+.layout-tv .mq-hero__overview { -webkit-line-clamp: 2 !important; max-height: 3.1em !important; }
+.layout-tv .mq-btns { margin-top: .9em !important; }
+.layout-tv .mq-dots { bottom: calc(3.5vh + 2%) !important; }
+.layout-tv .mq-hero__side { bottom: calc(3.5vh + 9%) !important; }
+
+/* Details page proportions: keep logo clear of the header on both 1080p and 4K */
+.layout-tv .itemDetailPage .itemBackdrop { height: 76vh !important; }
+.layout-tv .itemDetailPage .detailLogo { top: 13vh !important; height: 18vh !important; width: 32vw !important; }
+.layout-tv .itemDetailPage .detailRibbon { margin-top: -38vh !important; }
+
+/* Card density: roomier 10-foot tiles on 1080p, denser sharp rows on 4K */
+.layout-tv.tv-1080p .overflowPortraitCard { width: 16.2vw !important; }
+.layout-tv.tv-4k .overflowPortraitCard { width: 13.8vw !important; }
+.layout-tv.tv-1080p .overflowBackdropCard { width: 24vw !important; }
+.layout-tv.tv-4k .overflowBackdropCard { width: 21vw !important; }
+
+/* ----- v5: ambient TV background backdrops ----- */
+/* Uncover the backdrop layers behind transparent page containers without creating a stacking
+   context on .skinBody (which would trap .alphaPicker-fixed-right beneath .skinHeader). */
+html.layout-tv.mq-bg-on { background-color: var(--mq-bg) !important; }
+.layout-tv.mq-bg-on body,
+.layout-tv.mq-bg-on .skinBody,
+.layout-tv.mq-bg-on .mainAnimatedPages,
+.layout-tv.mq-bg-on .page:not(#loginPage):not(.selectServerPage),
+.layout-tv.mq-bg-on .detailPageSecondaryContainer {
+  background-color: transparent !important;
+}
+.layout-tv.mq-bg-on .backdropContainer { z-index: -3 !important; }
+.layout-tv.mq-bg-on .backgroundContainer { z-index: -2 !important; background-color: transparent !important; }
+.layout-tv.mq-bg-on .backgroundContainer.withBackdrop { background-color: rgba(16, 16, 18, .76) !important; }
+
+/* Marquee's double-buffered ambient TV backdrop (GPU opacity fade only, no blur filter) */
+.mq-bg {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  background: var(--mq-bg);
+}
+.mq-bg__layer {
+  position: absolute; inset: 0;
+  background-size: cover; background-position: center 20%; background-repeat: no-repeat;
+  opacity: 0; transition: opacity .45s ease;
+}
+.mq-bg__layer.is-on { opacity: 1; }
+.mq-bg__scrim {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(16, 16, 18, .66) 0%, rgba(16, 16, 18, .78) 52%, rgba(16, 16, 18, .88) 100%),
+    radial-gradient(ellipse at 72% 24%, rgba(16, 16, 18, 0) 0%, rgba(16, 16, 18, .44) 100%);
+}
+
+/* Blend Hero and Details top backdrops seamlessly into the ambient page backdrop below */
+.layout-tv.mq-bg-on .mq-hero { background: transparent !important; }
+.layout-tv.mq-bg-on .mq-hero__img,
+.layout-tv.mq-bg-on .mq-hero__frame {
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 72%, rgba(0, 0, 0, .4) 90%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 72%, rgba(0, 0, 0, .4) 90%, transparent 100%);
+}
+.layout-tv.mq-bg-on .mq-hero__shade {
+  background:
+    linear-gradient(77deg, rgba(0, 0, 0, .72) 0%, rgba(0, 0, 0, .35) 38%, rgba(0, 0, 0, 0) 68%),
+    linear-gradient(180deg, rgba(0, 0, 0, .45) 0%, rgba(0, 0, 0, 0) 18%) !important;
+}
+.layout-tv.mq-bg-on .itemDetailPage .itemBackdrop {
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 68%, rgba(0, 0, 0, .35) 88%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 68%, rgba(0, 0, 0, .35) 88%, transparent 100%);
+}
+.layout-tv.mq-bg-on .itemDetailPage .itemBackdrop::after {
+  background:
+    linear-gradient(77deg, rgba(16, 16, 18, .88) 0%, rgba(16, 16, 18, .52) 34%, rgba(16, 16, 18, 0) 64%),
+    linear-gradient(180deg, rgba(0, 0, 0, .5) 0%, rgba(0, 0, 0, 0) 16%) !important;
+}
+
+/* Hide ambient backdrop completely during video playback */
+.layout-tv.mq-video-playing .mq-bg,
+.layout-tv.transparentDocument .mq-bg { display: none !important; }

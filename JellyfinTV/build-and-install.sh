@@ -78,7 +78,7 @@ for i in $(seq 1 30); do
 done
 [ "$STATE" = "device" ] || die "The TV didn't accept the connection (state: ${STATE:-not found}). Check it's on and allow USB debugging, then run again."
 
-say "Installing Jellyfin TV"
+say "Installing Jellyfin TV+"
 "$ADB" -s "$TV" install -r "$APK"
 
 if "$ADB" -s "$TV" shell pm list packages | grep -q '^package:org.jellyfin.mobile$'; then
@@ -87,4 +87,4 @@ if "$ADB" -s "$TV" shell pm list packages | grep -q '^package:org.jellyfin.mobil
 fi
 
 "$ADB" -s "$TV" shell monkey -p "$PKG" -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1 || true
-say "Done. Jellyfin TV is open on the TV and has a tile in the TV's apps."
+say "Done. Jellyfin TV+ is open on the TV and has a tile in the TV's apps."
