@@ -48,6 +48,9 @@ v4 (TV performance optimisations):
   crisp solid focus borders instead of large blurred glows.
 - Fixes header nav overflow on TV (960×540 CSS viewport): `.mq-nav` is now compact and horizontally scrollable inside `.headerLeft`,
   and D-pad Left/Right walks cleanly across every library link straight onto SyncPlay, Search, and the Profile icon.
+- Adds 1080p vs 4K display recognition (`html.tv-1080p` / `html.tv-4k`, detected natively from Android `Display.Mode` in `JellyfinTV`
+  with a JS fallback): normalises Android TV's 2× DPR double-scaling, keeps the Hero logo clear of the header, keeps the clock single-line,
+  and adapts card density and backdrop resolution for 1080p vs 4K panels.
 
 ## Apply v4
 - Script: paste marquee-v4.js into JavaScript Injector > Marquee and save.

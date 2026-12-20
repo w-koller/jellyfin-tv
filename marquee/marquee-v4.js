@@ -29,6 +29,25 @@
   var root = document.documentElement;
   /* Jellyfin's TV layout (remote control), e.g. the Jellyfin TV app on the Kitchen TV */
   function tv() { return root.classList.contains('layout-tv'); }
+  function tv4k() { return tv() && root.classList.contains('tv-4k'); }
+  function detectTvRes() {
+    if (!tv()) return;
+    var prev4k = root.classList.contains('tv-4k');
+    var prev1080 = root.classList.contains('tv-1080p');
+    if (window.__jellyfinTvDisplay) {
+      var is4k = !!window.__jellyfinTvDisplay.is4k;
+      toggleClass(root, 'tv-4k', is4k);
+      toggleClass(root, 'tv-1080p', !is4k);
+    } else if (!prev4k && !prev1080) {
+      var physW = Math.round(Math.max(window.screen.width || 0, window.innerWidth || 0) * (window.devicePixelRatio || 1));
+      var is4k2 = physW >= 3200;
+      toggleClass(root, 'tv-4k', is4k2);
+      toggleClass(root, 'tv-1080p', !is4k2);
+    }
+    if (Hero.el && (prev4k !== root.classList.contains('tv-4k') || prev1080 !== root.classList.contains('tv-1080p'))) {
+      Hero.layout();
+    }
+  }
   function toggleClass(el, cls, val) {
     if (el && el.classList.contains(cls) !== !!val) el.classList.toggle(cls, !!val);
   }
@@ -245,7 +264,7 @@
     return itemCache.get(id);
   }
   function img(id, type, tag, w) {
-    return api().getScaledImageUrl(id, { type: type, tag: tag, maxWidth: w, quality: tv() ? 80 : 90 });
+    return api().getScaledImageUrl(id, { type: type, tag: tag, maxWidth: w, quality: tv() ? (tv4k() ? 82 : 80) : 90 });
   }
   function backdropUrl(it, w) {
     if (it.BackdropImageTags && it.BackdropImageTags.length) return img(it.Id, 'Backdrop', it.BackdropImageTags[0], w);
@@ -466,9 +485,9 @@
       this.idx = i;
       var it = this.items[i];
       el.classList.remove('is-playing', 'is-ready');
-      $('.mq-hero__img', el).style.backgroundImage = 'url("' + backdropUrl(it, tv() ? 1280 : touch ? 1280 : 2560) + '")';
+      $('.mq-hero__img', el).style.backgroundImage = 'url("' + backdropUrl(it, tv() ? (tv4k() ? 1920 : 1280) : touch ? 1280 : 2560) + '")';
       requestAnimationFrame(function () { el.classList.add('is-ready'); });
-      var lg = logoUrl(it, tv() ? 600 : 900);
+      var lg = logoUrl(it, tv() ? (tv4k() ? 700 : 550) : 900);
       var meta = metaBits(it);
       if (it.Genres && it.Genres.length) meta.push(esc(it.Genres.slice(0, 3).join(' \u2022 ')));
       var resume = it.UserData && it.UserData.PlaybackPositionTicks > 0;
@@ -656,9 +675,9 @@
       var w = isTv ? Math.round(Math.max(300, Math.min(560, Math.max(roomL, roomR))))
         : Math.round(Math.max(330, Math.min(Math.max(470, window.innerWidth * 0.2), box.width * (portrait ? 2.2 : 1.5))));
       var episode = item.Type === 'Episode';
-      var bgW = isTv ? 640 : 800;
+      var bgW = isTv ? (tv4k() ? 800 : 640) : 800;
       var bg = episode && item.ImageTags && item.ImageTags.Primary ? img(item.Id, 'Primary', item.ImageTags.Primary, bgW) : backdropUrl(show, bgW);
-      var lg = logoUrl(show, isTv ? 360 : 500);
+      var lg = logoUrl(show, isTv ? (tv4k() ? 420 : 360) : 500);
       var vid = trailersAllowed() && !(isTv && !CFG.tvPreviewTrailers) && (show.LocalTrailerCount > 0 || (ytAllowed() && !!ytId(show)));
       var fav = !!(show.UserData && show.UserData.IsFavorite);
       var seen = !!(item.UserData && item.UserData.Played);
@@ -796,7 +815,7 @@
       if (tvBd) tvBd.style.backgroundImage = '';
       getItem(id).then(function (it) {
         if (videoActive || self.id !== id) return null;
-        if (tvBd) { var bu = backdropUrl(it, 1280); tvBd.style.backgroundImage = bu ? 'url("' + bu + '")' : ''; }
+        if (tvBd) { var bu = backdropUrl(it, tv4k() ? 1920 : 1280); tvBd.style.backgroundImage = bu ? 'url("' + bu + '")' : ''; }
         Theme.enter(it);
         var own = /^(Movie|Series|BoxSet)$/.test(it.Type);
         page.classList.toggle('mq-has-logo', own && !!(it.ImageTags && it.ImageTags.Logo));
@@ -1269,6 +1288,7 @@
     var playing = isVideoOpen();
     setVideoActive(playing);
     if (playing) return;
+    detectTvRes();
     var h = location.hash;
     var homeTab = $('#indexPage:not(.hide) #homeTab.is-active');
     var isHome = !!homeTab && /^#\/home/.test(h);

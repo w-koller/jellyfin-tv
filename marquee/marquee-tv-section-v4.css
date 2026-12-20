@@ -5,16 +5,21 @@
 .layout-tv *:focus { outline: none !important; }
 
 /* Header: Marquee's links (Home, libraries, My List) instead of Jellyfin's Home/Favourites tabs */
-.layout-tv .headerLeft { min-width: 0; }
+.layout-tv .headerTop { align-items: center !important; }
+.layout-tv .headerLeft { min-width: 0; align-items: center; }
+.layout-tv.mq-has-nav .headerLeft .pageTitleWithLogo {
+  width: 2.2em !important; min-width: 2.2em !important; margin-right: .2em !important; flex: 0 0 auto;
+}
 .layout-tv .mq-nav {
-  display: flex; gap: .2em; margin-left: .2em; min-width: 0; flex: 1 1 auto;
-  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 4px;
+  display: flex; gap: .15em; margin-left: .15em; min-width: 0; flex: 1 1 auto;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 3px 4px;
 }
 .layout-tv .mq-nav::-webkit-scrollbar { display: none; }
-.layout-tv .mq-nav a { font-size: .78em; padding: .28em .58em; border-radius: 999px; flex: 0 0 auto; transition: none !important; }
+.layout-tv .mq-nav a { font-size: .88em; padding: .24em .52em; border-radius: 999px; flex: 0 0 auto; transition: none !important; }
 .layout-tv .mq-nav a.is-active { box-shadow: inset 0 -3px 0 var(--mq-accent); border-radius: 0; }
 .layout-tv .mq-nav a:focus { background: #fff; color: #000 !important; box-shadow: none; border-radius: 999px; transform: none !important; }
-.layout-tv .headerRight { flex: 0 0 auto; white-space: nowrap; }
+.layout-tv .headerRight { flex: 0 0 auto; white-space: nowrap; align-items: center; }
+.layout-tv .currentTimeText { white-space: nowrap !important; font-size: .95em !important; margin-left: .35em !important; }
 .layout-tv.mq-has-nav .headerLeft .pageTitle:not(.pageTitleWithLogo) { display: none; }
 .layout-tv.mq-route-home.mq-has-nav .headerTabs { display: none !important; }
 .layout-tv.mq-has-nav #homeTab .mq-libs { display: none !important; }
@@ -159,3 +164,47 @@
 /* Drop Marquee layers completely while full-screen video playback is active */
 .layout-tv.mq-video-playing .mq-hero,
 .layout-tv.mq-video-playing .mq-pop { display: none !important; }
+
+/* ----- v4: 1080p vs 4K display-aware TV UI scaling ----- */
+/* Android TV WebView renders 1920x1080 UI at 320dpi (960x540 CSS px, dpr=2) while jellyfin-web's
+   layout-tv sets a 20px root font-size designed for 1920x1080 CSS px (dpr=1). Normalise root scale
+   for both 1080p (larger 10-foot UI) and 4K (crisper, roomier living-room UI) displays. */
+@media (max-width: 1100px) {
+  html.layout-tv, html.layout-tv.tv-1080p { font-size: 15px !important; }
+  html.layout-tv.tv-4k { font-size: 13px !important; }
+}
+@media (min-width: 1101px) and (max-width: 1600px) {
+  html.layout-tv, html.layout-tv.tv-1080p { font-size: 17.5px !important; }
+  html.layout-tv.tv-4k { font-size: 15.5px !important; }
+}
+@media (min-width: 1601px) {
+  html.layout-tv, html.layout-tv.tv-1080p { font-size: 21px !important; }
+  html.layout-tv.tv-4k { font-size: 19px !important; }
+}
+
+/* Hero banner: never collide with the top header; leave room for the first row (including titles) below */
+.layout-tv .mq-hero {
+  height: 70vh !important; min-height: 0 !important; margin-bottom: -3.5vh !important;
+  font-size: clamp(9.5px, 1.02vw, 22px) !important;
+}
+.layout-tv.tv-4k .mq-hero {
+  height: 67vh !important; margin-bottom: -3vh !important;
+  font-size: clamp(8.5px, 0.92vw, 20px) !important;
+}
+.layout-tv .mq-hero__info { bottom: calc(3.5vh + 7%) !important; width: 44% !important; }
+.layout-tv .mq-hero__logo { max-height: 17vh !important; width: 22em !important; }
+.layout-tv .mq-hero__overview { -webkit-line-clamp: 2 !important; max-height: 3.1em !important; }
+.layout-tv .mq-btns { margin-top: .9em !important; }
+.layout-tv .mq-dots { bottom: calc(3.5vh + 2%) !important; }
+.layout-tv .mq-hero__side { bottom: calc(3.5vh + 9%) !important; }
+
+/* Details page proportions: keep logo clear of the header on both 1080p and 4K */
+.layout-tv .itemDetailPage .itemBackdrop { height: 76vh !important; }
+.layout-tv .itemDetailPage .detailLogo { top: 13vh !important; height: 18vh !important; width: 32vw !important; }
+.layout-tv .itemDetailPage .detailRibbon { margin-top: -38vh !important; }
+
+/* Card density: roomier 10-foot tiles on 1080p, denser sharp rows on 4K */
+.layout-tv.tv-1080p .overflowPortraitCard { width: 16.2vw !important; }
+.layout-tv.tv-4k .overflowPortraitCard { width: 13.8vw !important; }
+.layout-tv.tv-1080p .overflowBackdropCard { width: 24vw !important; }
+.layout-tv.tv-4k .overflowBackdropCard { width: 21vw !important; }
