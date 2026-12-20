@@ -38,7 +38,7 @@ so never overwrite an older version in place.
   the debug APK on the TV, launches it). Build only:
   `cd JellyfinTV && ./gradlew assembleDebug -PtvCompileSdk=35`.
 - Bump `versionCode`/`versionName` in `app/build.gradle` when shipping a change
-  (currently `versionCode 6`, `versionName '2.2'`, app name `Jellyfin TV+`).
+  (currently `versionCode 7`, `versionName '2.3'`, app name `Jellyfin TV+`).
 - Cleartext HTTP is allowed on purpose (home LAN server):
   `usesCleartextTraffic` + `res/xml/network_security_config.xml`.
 
@@ -89,12 +89,13 @@ changed, and the apply/rollback steps.
   Dashboard > JavaScript Injector > "Marquee"; the TV CSS is the tail of
   Dashboard > Branding > Custom CSS (moved from General in Jellyfin 12.4), from
   the line `/* ===== Marquee: TV layout` to the end.
-- **Live version: v5** (`marquee-v5.js` + `marquee-tv-section-v5.css`, applied
-  21 Dec 2026).
-  Rollback copies: `marquee-before-tv.*`, v1 (`marquee.js`,
-  `marquee-tv-section.css`), v2, v3, v4. `server-branding-before-v3.json` is the full
+- **Live version: v6** (`marquee-v6.js` + `marquee-base-v6.css` +
+  `marquee-tv-section-v6.css`, applied 21 Dec 2026 — Apple TV+ Minimal Cinema
+  Glass theme & Option A Web Video Player).
+  Rollback copies: `marquee-before-tv.*`, v1–v5 (`marquee-v5.js`,
+  `marquee-tv-section-v5.css`). `server-branding-before-v3.json` is the full
   server branding snapshot from just before v3.
-- New work = a new version (`marquee-v6.js`, `marquee-tv-section-v6.css`, etc.) plus
+- New work = a new version (`marquee-v7.js`, `marquee-tv-section-v7.css`, etc.) plus
   a row and notes in `README-TV.md`. Don't edit the live/rollback files.
 - All TV changes must be scoped to Jellyfin's TV layout: `html.layout-tv` in
   CSS, `tv()` in the script. Desktop and phone must stay unchanged.
