@@ -38,7 +38,7 @@ so never overwrite an older version in place.
   the debug APK on the TV, launches it). Build only:
   `cd JellyfinTV && ./gradlew assembleDebug -PtvCompileSdk=35`.
 - Bump `versionCode`/`versionName` in `app/build.gradle` when shipping a change
-  (currently `versionCode 4`, `versionName '2.0'`).
+  (currently `versionCode 5`, `versionName '2.1'`).
 - Cleartext HTTP is allowed on purpose (home LAN server):
   `usesCleartextTraffic` + `res/xml/network_security_config.xml`.
 
