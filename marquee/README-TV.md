@@ -10,7 +10,8 @@ Everything new only applies in Jellyfin's TV layout (`html.layout-tv`); desktop 
 | before TV | marquee-before-tv.js | marquee-before-tv.css (whole Custom CSS) | rollback |
 | v1 | marquee.js | marquee-tv-section.css | replaced |
 | v2 | marquee-v2.js | marquee-tv-section-v2.css | replaced |
-| v3 | marquee-v3.js | marquee-tv-section-v3.css | **live** (applied 19 Dec 2026, 11:4x) |
+| v3 | marquee-v3.js | marquee-tv-section-v3.css | **live** (rollback once v4 is applied) |
+| v4 | marquee-v4.js | marquee-tv-section-v4.css | **ready to apply** (20 Dec 2026) |
 
 server-branding-before-v3.json is the server's full branding settings (all Custom CSS) just before v3 was applied.
 
@@ -34,13 +35,25 @@ v3 (remote-navigation fixes):
 - Season pages: Left/Right on an episode stay put (they used to jump down to Cast & Crew).
 - A-Z picker drawn above the header (the header hid #, A and B on Shows); row title and genre links use the white highlight.
 - Note: a letter picked in a library stays applied when you come back later (Jellyfin remembers it); the red letter shows it.
+v4 (TV performance optimisations):
+- Disables YouTube iframe trailers on TV (`tvYoutubeTrailers: false`) and preview popup trailers (`tvPreviewTrailers: false`);
+  allows local Jellyfin trailers only, strictly 1 at a time, destroyed when scrolled off-screen so decoders are freed.
+- Immediately tears down active Hero/Details/Pop trailers and Theme audio as soon as Play is triggered or `.videoPlayerContainer`
+  starts playing, pauses the Marquee background watchdog interval completely during media playback, and hides Marquee layers
+  (`.mq-video-playing`) while video is playing.
+- Eliminates D-pad layout thrashing in `TvNav` (local row scans instead of measuring every card in the grid multiple times per keypress,
+  skips unnecessary toolbar checks, instant scrolling instead of smooth scrolling, dirty-checked `route()`/`tidy()`, rAF-throttled scroll).
+- Cuts TV image decode/GPU load: 1280px quality-80 backdrops (down from 1920px quality-90), 600px logos, bounded caches (60 entries),
+  `window.__marqueeTrim()` hook for Android `onTrimMemory()`, TV system fonts, no `drop-shadow` filters, no 12s Hero Ken Burns zoom,
+  crisp solid focus borders instead of large blurred glows.
 
-## Apply v3
-- Script: paste marquee-v3.js into JavaScript Injector > Marquee and save.
-- CSS: in Custom CSS, replace everything from "/* ===== Marquee: TV layout" to the end with marquee-tv-section-v3.css.
-- Refresh the app on the TV (Back twice to exit, then reopen).
+## Apply v4
+- Script: paste marquee-v4.js into JavaScript Injector > Marquee and save.
+- CSS: in Custom CSS, replace everything from "/* ===== Marquee: TV layout" to the end with marquee-tv-section-v4.css.
+- Refresh the app on the TV (Back twice to exit, then reopen — or use Menu > Reload app in JellyfinTV v1.2+).
 
 ## Roll back
+- To v3: paste marquee-v3.js / marquee-tv-section-v3.css the same way.
 - To v2: paste marquee-v2.js / marquee-tv-section-v2.css the same way.
 - To before TV: paste marquee-before-tv.js into the script, and delete everything from "/* ===== Marquee: TV layout"
   to the end of Custom CSS (or paste marquee-before-tv.css).

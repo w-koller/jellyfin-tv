@@ -9,8 +9,9 @@ TV remote. This folder has two parts that work together:
    live on the Jellyfin **server** (not in the app). Its TV section restyles
    jellyfin-web's TV layout and fixes remote (D-pad) navigation.
 
-This is not a git repo. Version history for Marquee is kept as separate files
-(see below), so never overwrite an older version in place.
+Tracked in git (`w-koller/jellyfin-tv`). Version history for Marquee is still
+kept as separate files (see below) for easy copy-paste rollback on the server,
+so never overwrite an older version in place.
 
 ## Network / devices
 
@@ -74,11 +75,12 @@ changed, and the apply/rollback steps.
   Dashboard > JavaScript Injector > "Marquee"; the TV CSS is the tail of
   Dashboard > General > Custom CSS, from the line
   `/* ===== Marquee: TV layout` to the end.
-- **Live version: v3** (`marquee-v3.js` + `marquee-tv-section-v3.css`).
+- **Live version: v3** (`marquee-v3.js` + `marquee-tv-section-v3.css`);
+  **v4** (`marquee-v4.js` + `marquee-tv-section-v4.css`) is ready to apply on the server.
   Rollback copies: `marquee-before-tv.*`, v1 (`marquee.js`,
-  `marquee-tv-section.css`), v2. `server-branding-before-v3.json` is the full
+  `marquee-tv-section.css`), v2, v3. `server-branding-before-v3.json` is the full
   server branding snapshot from just before v3.
-- New work = a new version (`marquee-v4.js`, `marquee-tv-section-v4.css`) plus
+- New work = a new version (`marquee-v5.js`, `marquee-tv-section-v5.css`, etc.) plus
   a row and notes in `README-TV.md`. Don't edit the live/rollback files.
 - All TV changes must be scoped to Jellyfin's TV layout: `html.layout-tv` in
   CSS, `tv()` in the script. Desktop and phone must stay unchanged.
