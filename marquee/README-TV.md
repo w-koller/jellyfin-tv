@@ -5,13 +5,13 @@ Everything new only applies in Jellyfin's TV layout (`html.layout-tv`); desktop 
 
 ## Versions
 
-| Version | Script (JavaScript Injector > "Marquee") | CSS (end of Dashboard > General > Custom CSS) | Status |
+| Version | Script (JavaScript Injector > "Marquee") | CSS (end of Dashboard > Branding > Custom CSS) | Status |
 |---|---|---|---|
 | before TV | marquee-before-tv.js | marquee-before-tv.css (whole Custom CSS) | rollback |
 | v1 | marquee.js | marquee-tv-section.css | replaced |
 | v2 | marquee-v2.js | marquee-tv-section-v2.css | replaced |
-| v3 | marquee-v3.js | marquee-tv-section-v3.css | **live** (rollback once v4 is applied) |
-| v4 | marquee-v4.js | marquee-tv-section-v4.css | **ready to apply** (20 Dec 2026) |
+| v3 | marquee-v3.js | marquee-tv-section-v3.css | replaced (rollback) |
+| v4 | marquee-v4.js | marquee-tv-section-v4.css | **live** (applied 20 Dec 2026 on Jellyfin 12.4) |
 
 server-branding-before-v3.json is the server's full branding settings (all Custom CSS) just before v3 was applied.
 
@@ -53,8 +53,8 @@ v4 (TV performance optimisations):
   and adapts card density and backdrop resolution for 1080p vs 4K panels.
 
 ## Apply v4
-- Script: paste marquee-v4.js into JavaScript Injector > Marquee and save.
-- CSS: in Custom CSS, replace everything from "/* ===== Marquee: TV layout" to the end with marquee-tv-section-v4.css.
+- Script: paste marquee-v4.js into Dashboard > JavaScript Injector > Marquee and save.
+- CSS: in Dashboard > Branding > Custom CSS (moved from General in Jellyfin 12.4), replace everything from "/* ===== Marquee: TV layout" to the end with marquee-tv-section-v4.css.
 - Refresh the app on the TV (Back twice to exit, then reopen — or use Menu > Reload app in JellyfinTV v1.2+).
 
 ## Roll back

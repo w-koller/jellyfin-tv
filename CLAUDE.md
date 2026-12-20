@@ -16,7 +16,7 @@ so never overwrite an older version in place.
 ## Network / devices
 
 - Jellyfin server: `http://192.168.68.40:8096` (the app's `DEFAULT_SERVER`;
-  jellyfin-web 10.11).
+  Jellyfin Server / Web **12.4.0**; `Themerr Connector` replaces the old `Theme Songs` plugin).
 - Kitchen TV: reached over network adb on port 5555. **The IP is not settled**:
   `JellyfinTV/build-and-install.sh` defaults to `192.168.68.92` (override with
   `TV=...`), while the older `install-kitchen-tv.sh` hardcodes `192.168.68.52`.
@@ -25,9 +25,11 @@ so never overwrite an older version in place.
 
 ## JellyfinTV app (`JellyfinTV/`)
 
-- Plain Java, no AndroidX (`android.useAndroidX=false`), no dependencies.
-  The entire app is `app/src/main/java/dev/wkoller/jellyfintv/MainActivity.java`,
-  with the UI built in code (no layout XML).
+- Plain Java with AndroidX (`android.useAndroidX=true`) and minimal Media3
+  ExoPlayer dependencies (`media3-exoplayer`, `media3-exoplayer-hls`,
+  `media3-ui` `1.5.1`). Core code is `MainActivity.java`,
+  `NativePlayerController.java`, and `assets/nativeshell.js`, with UI built in
+  code (no layout XML).
 - AGP 8.7.3, Gradle 8.11.1, Java 11 source/target, minSdk 23.
   `compileSdk` comes from `-PtvCompileSdk` (the build script passes the highest
   platform in the SDK; default 35); `targetSdk` is capped at 35.
@@ -35,26 +37,38 @@ so never overwrite an older version in place.
   Java 17+, writes `local.properties`, runs `./gradlew assembleDebug`, installs
   the debug APK on the TV, launches it). Build only:
   `cd JellyfinTV && ./gradlew assembleDebug -PtvCompileSdk=35`.
-- Bump `versionCode`/`versionName` in `app/build.gradle` when shipping a change.
+- Bump `versionCode`/`versionName` in `app/build.gradle` when shipping a change
+  (currently `versionCode 4`, `versionName '2.0'`).
 - Cleartext HTTP is allowed on purpose (home LAN server):
   `usesCleartextTraffic` + `res/xml/network_security_config.xml`.
 
-How it works (all in `MainActivity`):
+How it works (`MainActivity` + `NativePlayerController` + `nativeshell.js`):
+- Injects `assets/nativeshell.js` via `shouldInterceptRequest` before
+  jellyfin-web boots, registering `window.NativeShell` and the
+  `JellyfinTvExoPlayer` plugin (priority `-1`).
+- Native **Media3 ExoPlayer** playback (default on; toggleable to WebView in the
+  Menu panel): Direct Plays MKV/MP4/H.264/HEVC/VP9/AV1/AC3/EAC3/AAC/Opus/SRT/
+  ASS/PGSSUB on a hardware `SurfaceView` while pausing & hiding WebView (`0%`
+  WebView CPU during playback), with native D-pad OSD, audio/subtitle track
+  pickers, MPEG-TS HLS fallback for unsupported codecs (e.g. TrueHD), and
+  background Jellyfin `/Sessions/Playing*` progress reporting.
+- Detects physical TV display mode (`Display.getMode()`) and sets `html.tv-4k`
+  or `html.tv-1080p` (`window.__jellyfinTvDisplay`) so Marquee scales cleanly
+  for both 4K and 1080p displays.
 - Appends `SmartTV` to the user agent and forces `localStorage.layout='tv'`
   so jellyfin-web uses its TV layout.
-- Remote Back is intercepted and resolved by `BACK_JS`: `escape` (sends an
-  Escape keydown to the page, which jellyfin-web treats as back), `top` (on
-  Home, scroll up and focus Marquee's hero Play button), or `exit` (press Back
-  twice within 2 s to quit). `BACK_JS` relies on Marquee's class names
-  (`.mq-hero`, `.mq-btn--play`, `.mq-nav`), so renaming those in Marquee
-  breaks this.
-- Menu key opens the setup panel (server address + "Limit video to 1080p").
-- 1080p limit (default on): the TV can't decode 4K transcodes, so the app sets
-  jellyfin-web's `maxVideoWidth=1920` **and** `limitSupportedVideoResolution=true`
-  (both are needed). The `jellyfintv-limit` marker means turning it off only
-  undoes the app's own change.
-- Keeps the screen awake only while the main video player is playing, via the
-  `JellyfinTvHost.setKeepAwake` JS bridge.
+- Remote Back is intercepted and resolved by single-roundtrip `BACK_JS`:
+  `escape` (dispatches Escape in the same JS turn), `top` (on Home, jumps to
+  top and focuses Marquee's hero Play button), or `exit` (press Back twice
+  within 2 s to quit). `BACK_JS` relies on Marquee's class names (`.mq-hero`,
+  `.mq-btn--play`, `.mq-nav`), so renaming those in Marquee breaks this.
+- Menu key opens the setup panel (server address, Reload app, Video player
+  Native/WebView toggle, "Limit video to 1080p", and detected Display mode).
+- 1080p limit: defaults **On** on 1080p displays (e.g. Kitchen TV) and **Off**
+  on 4K displays (e.g. 4K Chromecast), overridable per TV in Menu.
+- Sets `RENDERER_PRIORITY_IMPORTANT` (API 26+), recovers from WebView
+  `onRenderProcessGone`, and trims Blink/Marquee caches on `onTrimMemory()` and
+  playback start.
 - Unreachable server shows the setup panel instead of a WebView error page.
 
 ## Other APKs / scripts in the root
@@ -73,10 +87,10 @@ changed, and the apply/rollback steps.
 
 - Lives on the Jellyfin server, applied by hand: the script goes in
   Dashboard > JavaScript Injector > "Marquee"; the TV CSS is the tail of
-  Dashboard > General > Custom CSS, from the line
-  `/* ===== Marquee: TV layout` to the end.
-- **Live version: v3** (`marquee-v3.js` + `marquee-tv-section-v3.css`);
-  **v4** (`marquee-v4.js` + `marquee-tv-section-v4.css`) is ready to apply on the server.
+  Dashboard > Branding > Custom CSS (moved from General in Jellyfin 12.4), from
+  the line `/* ===== Marquee: TV layout` to the end.
+- **Live version: v4** (`marquee-v4.js` + `marquee-tv-section-v4.css`, applied
+  20 Dec 2026).
   Rollback copies: `marquee-before-tv.*`, v1 (`marquee.js`,
   `marquee-tv-section.css`), v2, v3. `server-branding-before-v3.json` is the full
   server branding snapshot from just before v3.
