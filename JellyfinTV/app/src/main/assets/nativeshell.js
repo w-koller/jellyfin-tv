@@ -5,7 +5,7 @@
   window.__jellyfinTvShell = true;
 
   var host = window.JellyfinTvHost;
-  var info = { deviceId: 'jellyfintv', deviceName: 'Jellyfin TV+', appName: 'Jellyfin TV+', appVersion: '2.3', nativePlayer: true };
+  var info = { deviceId: 'jellyfintv', deviceName: 'Jellyfin TV+', appName: 'Jellyfin TV+', appVersion: '2.4', nativePlayer: true };
   try {
     if (host && host.getDeviceInfo) info = JSON.parse(host.getDeviceInfo());
   } catch (e) {}
@@ -168,13 +168,20 @@
     if (opts.subtitleStreamIndex != null) reqBody.SubtitleStreamIndex = opts.subtitleStreamIndex;
 
     var url = api.getUrl('Items/' + item.Id + '/PlaybackInfo', { userId: uid });
-    return api.ajax({
+    var pbReq = api.ajax({
       type: 'POST',
       url: url,
       data: JSON.stringify(reqBody),
       contentType: 'application/json',
       dataType: 'json'
-    }).then(function (pb) {
+    });
+    // Fetch full item metadata in parallel so Trickplay & Chapters are always present even from Home tiles.
+    var itemReq = (api.getItem ? api.getItem(uid, item.Id) : Promise.resolve(item))
+      .catch(function () { return item; });
+
+    return Promise.all([pbReq, itemReq]).then(function (pair) {
+      var pb = pair[0];
+      var fullItem = pair[1] || item;
       var sources = (pb && pb.MediaSources) || [];
       var ms = opts.mediaSourceId
         ? sources.find(function (s) { return s.Id === opts.mediaSourceId; }) || sources[0]
@@ -233,13 +240,34 @@
       }
 
       var chapters = [];
-      var rawCh = item.Chapters || [];
+      var rawCh = (fullItem && fullItem.Chapters) || item.Chapters || [];
       for (var c = 0; c < rawCh.length; c++) {
         if (rawCh[c] && typeof rawCh[c].StartPositionTicks === 'number') {
           chapters.push({
             name: rawCh[c].Name || ('Chapter ' + (c + 1)),
             startMs: Math.max(0, Math.floor(rawCh[c].StartPositionTicks / 10000))
           });
+        }
+      }
+
+      var trickplay = null;
+      var tpMap = (fullItem && fullItem.Trickplay) || item.Trickplay;
+      if (tpMap && typeof tpMap === 'object') {
+        var bySource = tpMap[ms.Id] || tpMap[Object.keys(tpMap)[0]];
+        if (bySource && typeof bySource === 'object') {
+          var widths = Object.keys(bySource).map(Number).filter(Boolean).sort(function (a, b) { return a - b; });
+          var chosenW = widths.find(function (w) { return w >= 240; }) || widths[widths.length - 1];
+          var tpInfo = chosenW && bySource[String(chosenW)];
+          if (tpInfo && tpInfo.Width > 0 && tpInfo.Height > 0 && tpInfo.Interval > 0) {
+            trickplay = {
+              width: tpInfo.Width,
+              height: tpInfo.Height,
+              tileWidth: tpInfo.TileWidth || 10,
+              tileHeight: tpInfo.TileHeight || 10,
+              thumbnailCount: tpInfo.ThumbnailCount || 0,
+              intervalMs: tpInfo.Interval
+            };
+          }
         }
       }
 
@@ -299,6 +327,7 @@
         defaultSubtitleIndex: defSubIdx,
         externalSubs: externalSubs,
         chapters: chapters,
+        trickplay: trickplay,
         hasNext: idx + 1 < self._queue.length,
         hasPrev: idx > 0,
         nextTitle: nextTitle,
@@ -400,7 +429,7 @@
       deviceName: function () { return info.deviceName || 'Jellyfin TV+'; },
       deviceId: function () { return info.deviceId || 'jellyfintv'; },
       appName: function () { return info.appName || 'Jellyfin TV+'; },
-      appVersion: function () { return info.appVersion || '2.3'; },
+      appVersion: function () { return info.appVersion || '2.4'; },
       exit: function () { try { host && host.exitApp && host.exitApp(); } catch (e) {} }
     }
   };

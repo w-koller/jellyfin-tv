@@ -7,7 +7,7 @@
 **An Apple TV+ Minimal (*Cinema Glass*) theme for Jellyfin paired with a lightweight native Media3 ExoPlayer Android TV / Google TV companion app.**
 
 [![Vitrine Theme](https://img.shields.io/badge/Theme-Vitrine%20(Cinema%20Glass)-white?style=flat-square&logo=jellyfin&logoColor=AA5CC3)](#part-1--install-vitrine-on-your-jellyfin-server)
-[![Jellyfin TV+](https://img.shields.io/badge/Android%20TV%20%2F%20Google%20TV-Jellyfin%20TV%2B%20v2.3-00A4DC?style=flat-square&logo=android&logoColor=white)](#part-3--install-jellyfin-tv-android-tv--google-tv-only)
+[![Jellyfin TV+](https://img.shields.io/badge/Android%20TV%20%2F%20Google%20TV-Jellyfin%20TV%2B%20v2.4-00A4DC?style=flat-square&logo=android&logoColor=white)](#part-3--install-jellyfin-tv-android-tv--google-tv-only)
 [![LG webOS](https://img.shields.io/badge/LG%20webOS-Native%20App%20Supported-A50034?style=flat-square)](#which-devices-need-jellyfin-tv)
 
 <br />
@@ -33,7 +33,7 @@ This repository has two components that work together to give Jellyfin a cohesiv
 2. **[`JellyfinTV/`](JellyfinTV/)** — **Jellyfin TV+**, a minimal Android TV / Google TV companion app (`dev.wkoller.jellyfintv`) that wraps `jellyfin-web` in TV layout and hands full-screen playback off to a native **Media3 ExoPlayer**:
    - **Direct Play** for MKV/MP4/H.264/HEVC/VP9/AV1/AC3/EAC3/AAC/Opus + embedded/external SRT/ASS/PGSSUB subtitles (with automatic HLS fallback for unsupported codecs like TrueHD).
    - **0% WebView CPU during playback** — pauses and hides the WebView while rendering directly to a hardware `SurfaceView`.
-   - **Cinema Glass Native ExoPlayer OSD** — crisp custom vector icons, pure-white focusable capsule scrubber with coalesced & accelerating seeks (`10s → 30s → 60s → 120s`), chapter dividers, **`Ends at HH:MM`** clock, custom dark glass side-panel (Audio, Subtitles, Chapters, Speed, Aspect Ratio, persisted Subtitle Size, Media Info HUD), **Skip Intro / Credits** (via Jellyfin Media Segments), **Up Next** card, and graceful in-player error retry.
+   - **Cinema Glass Native ExoPlayer OSD** — crisp custom vector icons, pure-white focusable capsule scrubber with **Jellyfin Trickplay scrubbing preview thumbnails**, coalesced & accelerating seeks (`10s → 30s → 60s → 120s`), chapter dividers, **`Ends at HH:MM`** clock, custom dark glass side-panel (Audio, Subtitles, Chapters, Speed, Aspect Ratio, persisted Subtitle Size, Media Info HUD), **Skip Intro / Credits** (via Jellyfin Media Segments), **Up Next** card, and graceful in-player error retry.
    - **Automatic 1080p vs. 4K Detection** — limits 4K transcoding to 1080p automatically on 1080p/720p TVs while leaving 4K TVs unrestricted (overridable per TV via the remote **Menu** button).
 
 ---
@@ -56,19 +56,21 @@ This repository has two components that work together to give Jellyfin a cohesiv
 
 ### TV Experience (Vitrine + Jellyfin TV+)
 
-| Home Hero & Cinema Glass | Ambient Backdrops & Focus Previews |
+| Home Hero, Square Navbar & Cinema Glass | Ambient Backdrops & Focus Previews |
 |---|---|
-| ![Kitchen TV Home with Vitrine Cinema Glass](docs/media/tv-home.png) | ![Kitchen TV Ambient Backdrops and Focus Preview](docs/media/tv-browse.png) |
+| ![TV Home with Vitrine Cinema Glass](docs/media/tv-home.png) | ![TV Ambient Backdrops and Focus Preview](docs/media/tv-browse.png) |
 
-| Details View (Full-Bleed Backdrop + Theme Songs) | Native Media3 ExoPlayer OSD (Cinema Glass) |
+| Native Media3 ExoPlayer OSD (Cinema Glass) | Live Trickplay Scrubbing Thumbnails |
 |---|---|
-| ![Kitchen TV Details Page](docs/media/tv-details.png) | ![Kitchen TV Live Option A Cinema Glass ExoPlayer OSD](docs/media/tv-exoplayer-osd.png) |
+| ![Live Option A Cinema Glass ExoPlayer OSD](docs/media/tv-exoplayer-osd.png) | ![Live ExoPlayer Trickplay Scrubbing Preview](docs/media/tv-exoplayer-scrub.png) |
 
-### Web Experience & App Setup
-
-| Desktop Web (Vitrine Cinema Glass) | Jellyfin TV+ Setup Menu (Remote `Menu` Key) |
+| Details View (Full-Bleed Backdrop + Theme Songs) | Jellyfin TV+ Setup Menu (Remote `Menu` Key) |
 |---|---|
-| ![Jellyfin Web Home with Vitrine](docs/media/web-home.png) | ![Jellyfin TV+ v2.3 Menu Screen](docs/media/tv-menu.png) |
+| ![TV Details Page](docs/media/tv-details.png) | ![Jellyfin TV+ Setup Menu](docs/media/tv-menu.png) |
+
+### Web Experience
+
+![Jellyfin Web Home with Vitrine](docs/media/web-home.png)
 
 ---
 
@@ -85,7 +87,7 @@ To replicate the full experience—including auto-playing theme songs and local 
 3. **[Trailarr](https://github.com/nandyalu/trailarr)** *(Companion Docker Service)*
    - Downloads local trailers directly into your movie/show folders (`trailers/` / `*-trailer.*`) so Jellyfin indexes them as local trailers (`LocalTrailerCount > 0`).
    - **Why Trailarr matters for TVs**: Vitrine disables heavy YouTube iframes on TV layouts (`tvYoutubeTrailers: false`) and plays **local Jellyfin trailers** natively (1 at a time, automatically destroyed when scrolled off-screen or when playback begins) for instant, stutter-free Hero and Details previews.
-4. **Metadata Artwork**: Ensure **Backdrops** and **Logos** (`ClearLogo`) are enabled in your Jellyfin library metadata fetchers (e.g., TMDB / Fanart.tv) so the Hero banner, Details pages, and Ambient Backdrops look their best.
+4. **Metadata Artwork & Trickplay**: Ensure **Backdrops**, **Logos** (`ClearLogo`), and **Trickplay** image extraction are enabled in your Jellyfin library settings so Hero banners, Details pages, Ambient Backdrops, and ExoPlayer scrubbing preview thumbnails all work automatically.
 
 ---
 

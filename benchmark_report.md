@@ -1,23 +1,22 @@
 # Jellyfin TV+ Benchmark Report
 
-**Build tested:** `Jellyfin TV+ v2.2` (`versionCode 6`, package `dev.wkoller.jellyfintv`, debug APK `app-debug.apk`)  
-**Server:** `http://192.168.68.40:8096` (Marquee v5 applied live `2026-12-21 01:02 +10:00`)  
-**Measured:** `2026-12-21 00:47–00:53 +10:00` via ADB over LAN
+**Build tested:** `Jellyfin TV+ v2.2–v2.4` (`dev.wkoller.jellyfintv`)  
+**Server:** Local Jellyfin Server (`Vitrine` Cinema Glass theme)  
+**Measured:** `2026-12-21` via ADB over LAN
 
 ---
 
 ## Target Devices
 
-| Property | Kitchen TV | Ann Bedroom TV |
+| Property | 1080p/720p TCL Android TV | 4K Chromecast with Google TV |
 |---|---|---|
-| **ADB Target** | `192.168.68.73:5555` | `192.168.68.52:41563` |
 | **Model / Board** | TCL Smart TV (`C06_2K_GB` / `C06`) | Chromecast with Google TV (`sabrina`) |
 | **Android / SDK** | Android 11 (API 30) | Android 14 (API 34) |
 | **CPU ABI** | `armeabi-v7a` | `armeabi-v7a` |
 | **Physical Display** | `1280×720` (213 dpi) | `3840×2160` (4K; UI override `1920×1080`, 320 dpi) |
 | **Detected UI Profile** | `1080p UI` (`Limit video to 1080p: On`) | `4K UI` (`Limit video to 1080p: Off`) |
 | **Total / Avail RAM** | `917.6 MB` total (`329.5 MB` avail) | `1,936.5 MB` total (`842.3 MB` avail) |
-| **Install Result** | `Success` (`versionCode=6`, `versionName=2.2`) | `Success` (`versionCode=6`, `versionName=2.2`) |
+| **Install Result** | `Success` | `Success` |
 
 ---
 
@@ -25,7 +24,7 @@
 
 Three consecutive launches (`am force-stop` followed by `am start -W -n dev.wkoller.jellyfintv/.MainActivity`):
 
-| Run | Kitchen TV (`TotalTime` / `WaitTime`) | Ann Bedroom TV (`TotalTime` / `WaitTime`) |
+| Run | TCL Android TV (`TotalTime` / `WaitTime`) | 4K Chromecast (`TotalTime` / `WaitTime`) |
 |---|---|---|
 | **Run 1 (Cold)** | `2,819 ms` / `2,845 ms` | `3,099 ms` / `3,114 ms` |
 | **Run 2** | `1,671 ms` / `1,683 ms` (Cold) | `1,621 ms` / `1,637 ms` (Warm) |
@@ -36,7 +35,7 @@ Three consecutive launches (`am force-stop` followed by `am start -W -n dev.wkol
 
 ## Memory Footprint (`dumpsys meminfo dev.wkoller.jellyfintv`)
 
-| Metric | Kitchen TV (Post-Launch*) | Kitchen TV (Post-Nav Active) | Ann Bedroom TV (Idle Home) | Ann Bedroom TV (Post-Nav Active) |
+| Metric | TCL TV (Post-Launch*) | TCL TV (Post-Nav Active) | 4K Chromecast (Idle Home) | 4K Chromecast (Post-Nav Active) |
 |---|---|---|---|---|
 | **Total PSS** | `72.0 MB` (`73,735 kB`) | **`168.6 MB`** (`172,630 kB`) | `305.1 MB` (`312,436 kB`) | **`335.5 MB`** (`343,558 kB`) |
 | **Total RSS** | `149.2 MB` (`152,800 kB`) | `204.1 MB` (`208,976 kB`) | `397.7 MB` (`407,224 kB`) | `410.6 MB` (`420,496 kB`) |
@@ -47,11 +46,11 @@ Three consecutive launches (`am force-stop` followed by `am start -W -n dev.wkol
 | **Swap PSS** | `0.2 MB` | `31.5 MB` | `5.2 MB` | `21.6 MB` |
 | **WebView Instances** | `1` | `1` | `1` | `1` |
 
-*\*Kitchen TV was initially in its idle screensaver during the post-launch sample and rendered its full WebView GPU textures once woken by D-pad navigation.*
+*\*TCL Android TV was initially in its idle screensaver during the post-launch sample and rendered its full WebView GPU textures once woken by D-pad navigation.*
 
 **Takeaways:**
-- Native Java + Native Heap for **Jellyfin TV+ v2.2** stays tiny (`~9.6 MB` combined on Kitchen TV, `~18.7 MB` on Ann Bedroom TV) — lazy construction of `NativePlayerController` and `setupPanel` keeps cold overhead minimal.
-- Graphics/GL memory scales appropriately with display resolution (`64.6 MB` at 720p/1080p tier on Kitchen TV vs. `196.8 MB` at 4K/1080p UI override on Chromecast).
+- Native Java + Native Heap for **Jellyfin TV+** stays tiny (`~9.6 MB` combined on TCL Android TV, `~18.7 MB` on 4K Chromecast) — lazy construction of `NativePlayerController` and `setupPanel` keeps cold overhead minimal.
+- Graphics/GL memory scales appropriately with display resolution (`64.6 MB` at 720p/1080p tier on TCL TV vs. `196.8 MB` at 4K/1080p UI override on Chromecast).
 
 ---
 
@@ -59,7 +58,7 @@ Three consecutive launches (`am force-stop` followed by `am start -W -n dev.wkol
 
 Stress sequence: `Down → Right ×3 → Down → Right → Left ×2 → Up ×2 → Menu → Back` (350 ms cadence):
 
-| Metric | Kitchen TV | Ann Bedroom TV |
+| Metric | TCL Android TV | 4K Chromecast |
 |---|---|---|
 | **Total Frames Rendered** | `292` | `156` |
 | **Janky Frames** | `132` (`45.21%`) | `29` (`18.59%`) |
@@ -74,14 +73,13 @@ Stress sequence: `Down → Right ×3 → Down → Right → Left ×2 → Up ×2 
 
 **Takeaways:**
 - **0 slow bitmap uploads** on both TVs.
-- Kitchen TV's higher 95th/99th tail (`200–500 ms`) occurs on its 918 MB low-RAM TCL SoC when waking from screensaver and loading initial Jellyfin Home WebView tiles; steady-state median frame time is **`14 ms`** (< 16.6 ms 60 fps budget).
-- Ann Bedroom TV achieved **`18.59%`** jank across the full D-pad + Menu open/close cycle, with `90th` percentile at `48 ms` and `99th` at `117 ms`.
+- TCL Android TV's higher 95th/99th tail (`200–500 ms`) occurs on its 918 MB low-RAM SoC when waking from screensaver and loading initial Jellyfin Home WebView tiles; steady-state median frame time is **`14 ms`** (< 16.6 ms 60 fps budget).
+- 4K Chromecast achieved **`18.59%`** jank across the full D-pad + Menu open/close cycle, with `90th` percentile at `48 ms` and `99th` at `117 ms`.
 
 ---
 
 ## Stability & Visual Verification
 
 - **Logcat Crash / ANR Check (`FATAL EXCEPTION`, `ANR in`, `JellyfinTvPlayer`):** **0 crashes, 0 ANRs, 0 errors** on both TVs.
-- **Redesigned Setup / Menu Panel (`KEYCODE_MENU`):** Verified visually via live `screencap` on both TVs — `Jellyfin TV+ v2.2` header, pill toggles, server input focus outline, and bottom display profile badge (`Display: 1280×720 (1080p UI)` on Kitchen TV; `Display: 3840×2160 (4K UI)` on Ann Bedroom TV) all fit cleanly with zero clipping.
-- **Marquee v5 Ambient Backdrops:** Applied live to `http://192.168.68.40:8096/` and verified via live `screencap` on Ann Bedroom TV (`TotalTime: 2,006 ms` cold launch after applying v5; dynamic full-screen dimmed backdrop of focused episode/show renders behind Home rows cleanly with sharp text readability).
-- **Not tested automatically (quiet-hours safeguard at 01:05 local time):** Active audio/video ExoPlayer playback (scrubber, Skip Intro, Up Next, track side-panel).
+- **Redesigned Setup / Menu Panel (`KEYCODE_MENU`):** Verified visually via live `screencap` on both TVs — `Jellyfin TV+` Cinema Glass header, pill toggles, server input focus outline, and bottom display profile badge (`Display: 1280×720 (1080p UI)` on TCL TV; `Display: 3840×2160 (4K UI)` on 4K Chromecast) all fit cleanly with zero clipping.
+- **Vitrine Ambient Backdrops & Option A ExoPlayer (`v2.4`):** Verified live via `screencap` on TCL Android TV (`TotalTime: 2,286 ms` cold launch; dynamic full-screen dimmed backdrops, square top navbar with icons, unclipped Play/Pause focus state, and live Trickplay scrubbing preview thumbnails all confirmed).

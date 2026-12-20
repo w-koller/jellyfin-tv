@@ -215,7 +215,7 @@ public class MainActivity extends Activity {
             s.setSafeBrowsingEnabled(false);
         }
         // "SmartTV" makes jellyfin-web treat this as a TV and use its TV layout.
-        s.setUserAgentString(s.getUserAgentString() + " JellyfinTV/2.3 SmartTV");
+        s.setUserAgentString(s.getUserAgentString() + " JellyfinTV/2.4 SmartTV");
 
         wv.addJavascriptInterface(new Host(), "JellyfinTvHost");
 
@@ -479,7 +479,7 @@ public class MainActivity extends Activity {
         headerRow.addView(title);
 
         TextView verBadge = new TextView(this);
-        verBadge.setText("v2.3");
+        verBadge.setText("v2.4");
         verBadge.setTextColor(Color.argb(230, 235, 240, 248));
         verBadge.setTextSize(13);
         verBadge.setTypeface(Typeface.DEFAULT_BOLD);
@@ -932,11 +932,11 @@ public class MainActivity extends Activity {
                 o.put("deviceId", "jellyfintv-" + aid);
                 o.put("deviceName", Build.MODEL != null && !Build.MODEL.isEmpty() ? Build.MODEL + " (Jellyfin TV+)" : "Jellyfin TV+");
                 o.put("appName", "Jellyfin TV+");
-                o.put("appVersion", "2.3");
+                o.put("appVersion", "2.4");
                 o.put("nativePlayer", nativePlayerEnabled());
                 return o.toString();
             } catch (Exception e) {
-                return "{\"deviceId\":\"jellyfintv\",\"deviceName\":\"Jellyfin TV+\",\"appName\":\"Jellyfin TV+\",\"appVersion\":\"2.3\",\"nativePlayer\":true}";
+                return "{\"deviceId\":\"jellyfintv\",\"deviceName\":\"Jellyfin TV+\",\"appName\":\"Jellyfin TV+\",\"appVersion\":\"2.4\",\"nativePlayer\":true}";
             }
         }
 
