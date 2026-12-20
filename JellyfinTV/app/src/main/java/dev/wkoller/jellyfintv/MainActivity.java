@@ -10,6 +10,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.util.DisplayMetrics;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -60,6 +62,7 @@ public class MainActivity extends Activity {
     private WebChromeClient.CustomViewCallback customViewCallback;
     private LinearLayout setupPanel;
     private TextView setupMessage;
+    private TextView displayInfoText;
     private EditText serverField;
     private Button limitButton;
 
@@ -209,6 +212,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 view.evaluateJavascript(FORCE_TV_LAYOUT_JS, null);
+                applyDisplayProfile(view);
                 view.evaluateJavascript(KEEP_AWAKE_JS, null);
                 applyVideoLimit(view);
             }
@@ -396,8 +400,52 @@ public class MainActivity extends Activity {
         limitHelp.setGravity(Gravity.CENTER);
         panel.addView(limitHelp, wrap());
 
+        displayInfoText = new TextView(this);
+        displayInfoText.setTextColor(Color.rgb(140, 150, 165));
+        displayInfoText.setTextSize(14);
+        displayInfoText.setGravity(Gravity.CENTER);
+        displayInfoText.setPadding(0, dp(16), 0, 0);
+        panel.addView(displayInfoText, wrap());
+
         updateLimitButton();
+        updateDisplayInfo();
         return panel;
+    }
+
+    // ----- display resolution (1080p vs 4K) -----
+
+    private int[] physicalDisplaySize() {
+        Display d = getWindowManager().getDefaultDisplay();
+        if (d != null) {
+            Display.Mode m = d.getMode();
+            if (m != null && m.getPhysicalWidth() > 0 && m.getPhysicalHeight() > 0) {
+                return new int[] { m.getPhysicalWidth(), m.getPhysicalHeight() };
+            }
+        }
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        return new int[] { dm.widthPixels, dm.heightPixels };
+    }
+
+    private void updateDisplayInfo() {
+        if (displayInfoText == null) return;
+        int[] sz = physicalDisplaySize();
+        boolean is4k = Math.max(sz[0], sz[1]) >= 3840 || Math.min(sz[0], sz[1]) >= 2160;
+        displayInfoText.setText("Display: " + sz[0] + "\u00d7" + sz[1] + (is4k ? " (4K UI)" : " (1080p UI)"));
+    }
+
+    private void applyDisplayProfile(WebView view) {
+        if (view == null) return;
+        int[] sz = physicalDisplaySize();
+        boolean is4k = Math.max(sz[0], sz[1]) >= 3840 || Math.min(sz[0], sz[1]) >= 2160;
+        String tier = is4k ? "4k" : "1080p";
+        String js = "(function(){var r=document.documentElement;"
+                + "r.classList.toggle('tv-4k'," + is4k + ");"
+                + "r.classList.toggle('tv-1080p'," + !is4k + ");"
+                + "r.setAttribute('data-tv-res','" + tier + "');"
+                + "window.__jellyfinTvDisplay={physW:" + sz[0] + ",physH:" + sz[1]
+                + ",is4k:" + is4k + ",tier:'" + tier + "'};"
+                + "})();";
+        view.evaluateJavascript(js, null);
     }
 
     // ----- 1080p limit -----
@@ -422,6 +470,7 @@ public class MainActivity extends Activity {
     }
 
     private void showSetup(String message) {
+        updateDisplayInfo();
         setupMessage.setText(message);
         serverField.setText(serverUrl());
         setupPanel.setVisibility(View.VISIBLE);
