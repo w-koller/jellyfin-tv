@@ -5,7 +5,7 @@
   window.__jellyfinTvShell = true;
 
   var host = window.JellyfinTvHost;
-  var info = { deviceId: 'jellyfintv', deviceName: 'Jellyfin TV', appName: 'Jellyfin TV', appVersion: '2.0', nativePlayer: true };
+  var info = { deviceId: 'jellyfintv', deviceName: 'Jellyfin TV+', appName: 'Jellyfin TV+', appVersion: '2.2', nativePlayer: true };
   try {
     if (host && host.getDeviceInfo) info = JSON.parse(host.getDeviceInfo());
   } catch (e) {}
@@ -204,11 +204,19 @@
       var externalSubs = [];
       var streams = ms.MediaStreams || [];
       var videoInfo = '';
+      var defAudioIdx = opts.audioStreamIndex != null ? opts.audioStreamIndex : (ms.DefaultAudioStreamIndex != null ? ms.DefaultAudioStreamIndex : -1);
+      var defSubIdx = opts.subtitleStreamIndex != null ? opts.subtitleStreamIndex : (ms.DefaultSubtitleStreamIndex != null ? ms.DefaultSubtitleStreamIndex : -1);
+      var defaultAudioLang = '';
+      var defaultAudioLabel = '';
       for (var i = 0; i < streams.length; i++) {
         var st = streams[i];
         if (st.Type === 'Video' && !videoInfo) {
           var res = st.Height >= 2000 ? '4K' : st.Height >= 1000 ? '1080p' : st.Height >= 700 ? '720p' : (st.Height ? st.Height + 'p' : '');
           videoInfo = [res, (st.Codec || '').toUpperCase()].filter(Boolean).join(' ');
+        }
+        if (st.Type === 'Audio' && st.Index === defAudioIdx) {
+          defaultAudioLang = (st.Language || '').toLowerCase();
+          defaultAudioLabel = st.DisplayTitle || st.Title || '';
         }
         if (st.Type === 'Subtitle' && st.DeliveryMethod === 'External' && st.DeliveryUrl) {
           var subUrl = st.DeliveryUrl.indexOf('http') === 0 ? st.DeliveryUrl : (base + st.DeliveryUrl);
@@ -219,8 +227,36 @@
             codec: (st.Codec || '').toLowerCase(),
             lang: st.Language || 'und',
             label: st.DisplayTitle || st.Title || st.Language || ('Track ' + st.Index),
-            isDefault: st.Index === (opts.subtitleStreamIndex != null ? opts.subtitleStreamIndex : ms.DefaultSubtitleStreamIndex)
+            isDefault: st.Index === defSubIdx
           });
+        }
+      }
+
+      var chapters = [];
+      var rawCh = item.Chapters || [];
+      for (var c = 0; c < rawCh.length; c++) {
+        if (rawCh[c] && typeof rawCh[c].StartPositionTicks === 'number') {
+          chapters.push({
+            name: rawCh[c].Name || ('Chapter ' + (c + 1)),
+            startMs: Math.max(0, Math.floor(rawCh[c].StartPositionTicks / 10000))
+          });
+        }
+      }
+
+      var nextTitle = '';
+      var nextSubtitle = '';
+      if (idx + 1 < self._queue.length) {
+        var nxt = self._queue[idx + 1];
+        if (nxt) {
+          if (nxt.Type === 'Episode') {
+            var nep = (nxt.ParentIndexNumber != null && nxt.IndexNumber != null)
+              ? 'S' + nxt.ParentIndexNumber + ':E' + nxt.IndexNumber + ' \u00b7 ' : '';
+            nextTitle = nep + (nxt.Name || '');
+            nextSubtitle = nxt.SeriesName || '';
+          } else {
+            nextTitle = nxt.Name || '';
+            nextSubtitle = nxt.ProductionYear ? String(nxt.ProductionYear) : '';
+          }
         }
       }
 
@@ -257,11 +293,16 @@
         badge: badge,
         startPositionMs: Math.max(0, Math.floor(startTicks / 10000)),
         runTimeTicks: ms.RunTimeTicks || item.RunTimeTicks || 0,
-        defaultAudioIndex: opts.audioStreamIndex != null ? opts.audioStreamIndex : (ms.DefaultAudioStreamIndex != null ? ms.DefaultAudioStreamIndex : -1),
-        defaultSubtitleIndex: opts.subtitleStreamIndex != null ? opts.subtitleStreamIndex : (ms.DefaultSubtitleStreamIndex != null ? ms.DefaultSubtitleStreamIndex : -1),
+        defaultAudioIndex: defAudioIdx,
+        defaultAudioLang: defaultAudioLang,
+        defaultAudioLabel: defaultAudioLabel,
+        defaultSubtitleIndex: defSubIdx,
         externalSubs: externalSubs,
+        chapters: chapters,
         hasNext: idx + 1 < self._queue.length,
-        hasPrev: idx > 0
+        hasPrev: idx > 0,
+        nextTitle: nextTitle,
+        nextSubtitle: nextSubtitle
       };
 
       self._paused = false;
@@ -356,10 +397,10 @@
       getDeviceProfile: function (profileBuilder) {
         return typeof profileBuilder === 'function' ? profileBuilder() : {};
       },
-      deviceName: function () { return info.deviceName || 'Jellyfin TV'; },
+      deviceName: function () { return info.deviceName || 'Jellyfin TV+'; },
       deviceId: function () { return info.deviceId || 'jellyfintv'; },
-      appName: function () { return info.appName || 'Jellyfin TV'; },
-      appVersion: function () { return info.appVersion || '2.0'; },
+      appName: function () { return info.appName || 'Jellyfin TV+'; },
+      appVersion: function () { return info.appVersion || '2.2'; },
       exit: function () { try { host && host.exitApp && host.exitApp(); } catch (e) {} }
     }
   };
