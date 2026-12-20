@@ -1,0 +1,46 @@
+# Marquee TV section (19 Dec 2026)
+
+Added to Marquee on the Jellyfin server so the Jellyfin TV app (Kitchen TV) matches the desktop look.
+Everything new only applies in Jellyfin's TV layout (`html.layout-tv`); desktop and phone are unchanged.
+
+## Versions
+
+| Version | Script (JavaScript Injector > "Marquee") | CSS (end of Dashboard > General > Custom CSS) | Status |
+|---|---|---|---|
+| before TV | marquee-before-tv.js | marquee-before-tv.css (whole Custom CSS) | rollback |
+| v1 | marquee.js | marquee-tv-section.css | replaced |
+| v2 | marquee-v2.js | marquee-tv-section-v2.css | replaced |
+| v3 | marquee-v3.js | marquee-tv-section-v3.css | **live** (applied 19 Dec 2026, 11:4x) |
+
+server-branding-before-v3.json is the server's full branding settings (all Custom CSS) just before v3 was applied.
+
+v1: focus previews, 1920px banner images, details-page backdrop, banner dots skipped by the remote.
+v2: slower preview (1.5 s), preview placed above/below the row.
+v3 (remote-navigation fixes):
+- Home opens with the banner's Play button selected; Down from the top menu goes to Play; Left/Right stay on the banner buttons.
+- Up/Down between rows keep the same column, and a one-tile row (Continue Watching) is no longer skipped.
+- Selected tile: one even white frame on the picture (Jellyfin's blue border is hidden), and the first tile in a row is no longer cut off.
+- Preview opens beside the selected tile, so the row's title and the rows above stay visible.
+- Details pages: the tag, director, writer and studio links are skipped, so Cast is 3 presses from Play (Genres are kept).
+- Libraries: the A-Z picker fits on screen; it's reached by pressing Right at the end of a row (lands on the letter of that title);
+  Up/Down move letter by letter, Left goes back to the grid; picking a letter jumps to the first title, and the active letter stays lit.
+- Libraries: the toolbar (pages, play all, shuffle, view, sort, filter) is reached with Down from any tab or Up from the first row.
+- Home and details pages (movie, series, season, episode) open at the top: Jellyfin used to scroll them 70-130px down,
+  cutting off the banner or the title logo.
+- Rows: Left/Right at either end stay put (they used to jump into another row, e.g. last season -> Cast).
+  Left from a row's first tile goes to the row's title link when it has one (e.g. a genre's "see all").
+- Genre rows (Shows > Genres) and the Seasons row keep the column on Up/Down like the home rows, without stopping
+  on each genre's title link; Down from a tab with no toolbar goes to the first tile.
+- Season pages: Left/Right on an episode stay put (they used to jump down to Cast & Crew).
+- A-Z picker drawn above the header (the header hid #, A and B on Shows); row title and genre links use the white highlight.
+- Note: a letter picked in a library stays applied when you come back later (Jellyfin remembers it); the red letter shows it.
+
+## Apply v3
+- Script: paste marquee-v3.js into JavaScript Injector > Marquee and save.
+- CSS: in Custom CSS, replace everything from "/* ===== Marquee: TV layout" to the end with marquee-tv-section-v3.css.
+- Refresh the app on the TV (Back twice to exit, then reopen).
+
+## Roll back
+- To v2: paste marquee-v2.js / marquee-tv-section-v2.css the same way.
+- To before TV: paste marquee-before-tv.js into the script, and delete everything from "/* ===== Marquee: TV layout"
+  to the end of Custom CSS (or paste marquee-before-tv.css).

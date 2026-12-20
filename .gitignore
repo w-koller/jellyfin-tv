@@ -1,0 +1,16 @@
+# Android / Gradle build outputs
+JellyfinTV/.gradle/
+JellyfinTV/build/
+JellyfinTV/app/build/
+JellyfinTV/local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# IDE / OS files
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

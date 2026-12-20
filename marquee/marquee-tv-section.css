@@ -1,0 +1,62 @@
+/* ===== Marquee: TV layout (Jellyfin TV app on the Kitchen TV, remote control) ===== */
+/* Header: Marquee's links (Home, libraries, My List) instead of Jellyfin's Home/Favourites tabs */
+.layout-tv .mq-nav { display: flex; gap: 1.5em; margin-left: 1.4em; }
+.layout-tv .mq-nav a { font-size: 1.05em; padding: .2em .1em; outline: none; border-bottom: 2px solid transparent; }
+.layout-tv .mq-nav a:focus { color: #fff; border-bottom-color: #fff; }
+.layout-tv.mq-has-nav .headerLeft .pageTitle:not(.pageTitleWithLogo) { display: none; }
+.layout-tv.mq-route-home.mq-has-nav .headerTabs { display: none !important; }
+.layout-tv.mq-has-nav #homeTab .mq-libs { display: none !important; }
+.layout-tv .headerButton:focus { background: rgba(255,255,255,.2) !important; border-radius: 50%; }
+.layout-tv.mq-route-details .skinHeader { position: absolute !important; left: 0; right: 0; top: 0; }
+
+/* Focus: a white ring on the selected tile, white fill on the selected button */
+.layout-tv .card:focus { outline: none; }
+.layout-tv .card:focus .cardScalable { box-shadow: 0 0 0 3px #fff, 0 10px 24px rgba(0,0,0,.65); }
+.layout-tv .card:focus .cardText-first { color: #fff !important; }
+.layout-tv .mq-btn { background: rgba(109,109,110,.7); color: #fff; }
+.layout-tv .mq-btn:focus { background: #fff; color: #000; outline: none; transform: scale(1.05); }
+.layout-tv .mq-round:focus { background: #fff; color: #000; border-color: #fff; outline: none; }
+.layout-tv .itemDetailPage .btnPlay { background: rgba(109,109,110,.7) !important; color: #fff !important; }
+.layout-tv .itemDetailPage .detailButton:focus,
+.layout-tv .itemDetailPage .btnPlay:focus { background: #fff !important; color: #000 !important; border-color: #fff !important; }
+.layout-tv .itemDetailPage .detailButton:focus { transform: scale(1.08); }
+
+/* Preview card for the focused tile: no buttons (OK opens the title) */
+.mq-pop--tv { pointer-events: none; box-shadow: 0 0 0 3px #fff, 0 18px 50px rgba(0,0,0,.75); }
+.mq-pop--tv .mq-pop__actions { display: none; }
+
+/* Details pages: full-width backdrop and trailer behind the logo, as on desktop */
+.layout-tv .itemDetailPage { padding-top: 0 !important; }
+.layout-tv .itemDetailPage .itemBackdrop {
+  display: block !important; height: 82vh !important; position: relative; overflow: hidden;
+  background-size: cover; background-repeat: no-repeat; background-attachment: scroll !important;
+  background-position: center 20% !important;
+}
+.layout-tv .itemDetailPage .itemBackdrop::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background:
+    linear-gradient(77deg, rgba(20,20,20,.92) 0%, rgba(20,20,20,.6) 34%, rgba(20,20,20,0) 64%),
+    linear-gradient(0deg, var(--mq-bg) 0%, rgba(20,20,20,.65) 18%, rgba(20,20,20,0) 44%),
+    linear-gradient(180deg, rgba(0,0,0,.5) 0%, rgba(0,0,0,0) 16%);
+}
+.layout-tv .itemDetailPage .detailLogo {
+  display: block !important; position: absolute; left: 4% !important; right: auto !important; top: 16vh !important;
+  width: 36vw !important; height: 22vh !important; z-index: 2;
+  background-position: left bottom !important; background-size: contain; background-repeat: no-repeat;
+  filter: drop-shadow(0 4px 20px rgba(0,0,0,.5));
+}
+.layout-tv .itemDetailPage .detailLogo.hide { display: none !important; }
+.layout-tv .itemDetailPage .detailImageContainer { display: none !important; }
+.layout-tv .itemDetailPage .detailPagePrimaryContainer { background: transparent !important; }
+.layout-tv .itemDetailPage .detailRibbon {
+  display: flex !important; position: relative; background: transparent !important;
+  flex-direction: column; align-items: flex-start !important;
+  margin-top: -42vh !important; padding-left: 4% !important; padding-right: 4% !important; height: auto !important;
+  z-index: 3;
+}
+.layout-tv .itemDetailPage .infoWrapper { width: min(60%, 900px); }
+.layout-tv .mq-has-logo .nameContainer { display: none !important; }
+.layout-tv .itemDetailPage .mainDetailButtons { margin: 1em 0 0 !important; gap: .25em; flex-wrap: wrap; }
+.layout-tv .itemDetailPage .detailPagePrimaryContent,
+.layout-tv .itemDetailPage .detailPageSecondaryContainer { padding-left: 4% !important; padding-right: 4% !important; }
+.layout-tv .itemDetailPage .detailPageContent { padding-left: 0 !important; }
