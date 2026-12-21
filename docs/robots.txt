@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://w-koller.github.io/jellyfin-tv/sitemap.xml
