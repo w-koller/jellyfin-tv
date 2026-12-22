@@ -62,8 +62,10 @@ ADB="$SDK/platform-tools/adb"
 # --- build ---
 say "Building (the first build downloads Gradle and the Android plugin, a few minutes)..."
 chmod +x gradlew
-./gradlew --no-daemon -q assembleDebug -PtvCompileSdk="$PLATFORM"
-APK=app/build/outputs/apk/debug/app-debug.apk
+./gradlew --no-daemon -q assembleRelease -PtvCompileSdk="$PLATFORM"
+# The release build is much smaller and runs faster on the TV. It is signed with this computer's debug key, so it
+# installs over earlier builds without losing settings.
+APK=app/build/outputs/apk/release/app-release.apk
 [ -f "$APK" ] || die "Build finished but $APK is missing."
 say "Built $APK ($(du -h "$APK" | cut -f1))"
 
