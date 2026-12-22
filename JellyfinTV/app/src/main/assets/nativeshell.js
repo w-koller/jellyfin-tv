@@ -5,7 +5,7 @@
   window.__jellyfinTvShell = true;
 
   var host = window.JellyfinTvHost;
-  var info = { deviceId: 'jellyfintv', deviceName: 'Jellyfin TV+', appName: 'Jellyfin TV+', appVersion: '2.4', nativePlayer: true };
+  var info = { deviceId: 'jellyfintv', deviceName: 'Jellyfin TV+', appName: 'Jellyfin TV+', appVersion: '', nativePlayer: true };
   try {
     if (host && host.getDeviceInfo) info = JSON.parse(host.getDeviceInfo());
   } catch (e) {}
@@ -21,8 +21,11 @@
     'subtitleburnsettings'
   ];
 
-  function buildExoDeviceProfile() {
+  /* forceStereoAac: this TV can't play the item's sound, so have the server convert it (video is still copied) */
+  function buildExoDeviceProfile(forceStereoAac) {
     var limit1080 = false;
+    var stereo = !!forceStereoAac;
+    try { stereo = stereo || !!(host && host.isStereoOutput && host.isStereoOutput()); } catch (e) {}
     try { limit1080 = !!(host && host.isLimit1080p && host.isLimit1080p()); } catch (e) {}
     var maxW = limit1080 ? 1920 : 3840;
     var maxH = limit1080 ? 1080 : 2160;
@@ -31,7 +34,7 @@
       MaxStreamingBitrate: 120000000,
       MaxStaticBitrate: 120000000,
       MusicStreamingTranscodingBitrate: 384000,
-      DirectPlayProfiles: [
+      DirectPlayProfiles: forceStereoAac ? [] : [
         {
           Container: 'mkv,mp4,m4v,webm,ts,mov',
           Type: 'Video',
@@ -48,10 +51,10 @@
           Container: 'ts',
           Type: 'Video',
           VideoCodec: 'hevc,h264',
-          AudioCodec: 'aac,ac3,eac3,mp3',
+          AudioCodec: forceStereoAac ? 'aac' : 'aac,ac3,eac3,mp3',
           Context: 'Streaming',
           Protocol: 'hls',
-          MaxAudioChannels: '6',
+          MaxAudioChannels: stereo ? '2' : '6',
           MinSegments: '1',
           BreakOnNonKeyFrames: true
         },
@@ -105,6 +108,7 @@
     this._currentTime = 0;
     this._queue = [];
     this._index = 0;
+    this._seq = 0;
     window.__jellyfinTvPlayer = this;
   }
 
@@ -146,8 +150,10 @@
     var item = this._queue[idx];
     if (!item) return Promise.resolve();
     this._index = idx;
+    var seq = ++this._seq;
 
-    // Immediately release any Marquee trailer/theme audio before acquiring hardware decoder.
+    // Immediately stop any Vitrine trailer or theme song before acquiring the hardware decoder.
+    try { if (window.__vitrineStop) window.__vitrineStop(); } catch (e) {}
     try { if (window.__marqueeTrim) window.__marqueeTrim(); } catch (e) {}
 
     var api = window.ApiClient;
@@ -156,13 +162,19 @@
     var uid = api.getCurrentUserId();
     var token = api.accessToken();
     var base = (api.serverAddress() || location.origin).replace(/\/+$/, '');
-    var profile = buildExoDeviceProfile();
+    var profile = buildExoDeviceProfile(opts.serverAudio);
     var reqBody = {
       UserId: uid,
       StartTimeTicks: opts.startPositionTicks || 0,
       AutoOpenLiveStream: true,
       DeviceProfile: profile
     };
+    if (opts.serverAudio) {
+      reqBody.EnableDirectPlay = false;
+      reqBody.EnableDirectStream = true;
+      reqBody.AllowVideoStreamCopy = true;
+      reqBody.AllowAudioStreamCopy = false;
+    }
     if (opts.mediaSourceId) reqBody.MediaSourceId = opts.mediaSourceId;
     if (opts.audioStreamIndex != null) reqBody.AudioStreamIndex = opts.audioStreamIndex;
     if (opts.subtitleStreamIndex != null) reqBody.SubtitleStreamIndex = opts.subtitleStreamIndex;
@@ -180,6 +192,7 @@
       .catch(function () { return item; });
 
     return Promise.all([pbReq, itemReq]).then(function (pair) {
+      if (seq !== self._seq) return; // Back was pressed, or something else started, while this was loading
       var pb = pair[0];
       var fullItem = pair[1] || item;
       var sources = (pb && pb.MediaSources) || [];
@@ -188,10 +201,12 @@
         : sources[0];
       if (!ms) throw new Error('No playable media source returned');
 
+      self._mediaSourceId = ms.Id;
+
       var streamUrl = '';
       var playMethod = 'DirectPlay';
       var isHls = false;
-      if (ms.SupportsDirectPlay) {
+      if (ms.SupportsDirectPlay && !opts.serverAudio) {
         streamUrl = base + '/Videos/' + item.Id + '/stream?static=true&MediaSourceId='
           + encodeURIComponent(ms.Id) + '&api_key=' + encodeURIComponent(token);
         playMethod = 'DirectPlay';
@@ -215,11 +230,25 @@
       var defSubIdx = opts.subtitleStreamIndex != null ? opts.subtitleStreamIndex : (ms.DefaultSubtitleStreamIndex != null ? ms.DefaultSubtitleStreamIndex : -1);
       var defaultAudioLang = '';
       var defaultAudioLabel = '';
+      /* Where the chosen tracks sit among tracks of their kind, which is how ExoPlayer can find them */
+      var audioCount = 0, audioOrdinal = -1, embeddedSubs = 0, subOrdinal = -1, externalSubOrdinal = -1;
       for (var i = 0; i < streams.length; i++) {
         var st = streams[i];
         if (st.Type === 'Video' && !videoInfo) {
           var res = st.Height >= 2000 ? '4K' : st.Height >= 1000 ? '1080p' : st.Height >= 700 ? '720p' : (st.Height ? st.Height + 'p' : '');
           videoInfo = [res, (st.Codec || '').toUpperCase()].filter(Boolean).join(' ');
+        }
+        if (st.Type === 'Audio' && !st.IsExternal) {
+          if (st.Index === defAudioIdx) audioOrdinal = audioCount;
+          audioCount++;
+        }
+        if (st.Type === 'Subtitle') {
+          var separate = st.DeliveryMethod === 'External' && !!st.DeliveryUrl;
+          if (st.Index === defSubIdx) {
+            if (separate) externalSubOrdinal = externalSubs.length;
+            else if (!st.IsExternal) subOrdinal = embeddedSubs;
+          }
+          if (!st.IsExternal) embeddedSubs++;
         }
         if (st.Type === 'Audio' && st.Index === defAudioIdx) {
           defaultAudioLang = (st.Language || '').toLowerCase();
@@ -306,6 +335,8 @@
         startTicks = item.UserData.PlaybackPositionTicks;
       }
 
+      if (externalSubOrdinal >= 0) subOrdinal = embeddedSubs + externalSubOrdinal;
+
       var payload = {
         itemId: item.Id,
         mediaSourceId: ms.Id,
@@ -322,6 +353,11 @@
         startPositionMs: Math.max(0, Math.floor(startTicks / 10000)),
         runTimeTicks: ms.RunTimeTicks || item.RunTimeTicks || 0,
         defaultAudioIndex: defAudioIdx,
+        serverAudio: !!opts.serverAudio,
+        audioOrdinal: audioOrdinal,
+        audioCount: audioCount,
+        subtitleOrdinal: subOrdinal,
+        embeddedSubtitleCount: embeddedSubs,
         defaultAudioLang: defaultAudioLang,
         defaultAudioLabel: defaultAudioLabel,
         defaultSubtitleIndex: defSubIdx,
@@ -344,12 +380,10 @@
     });
   };
 
-  JellyfinTvExoPlayer.prototype.onNativePlaybackEnded = function (completed) {
+  /* Playback is over and the page is showing again. Moving between queued items doesn't come through here. */
+  JellyfinTvExoPlayer.prototype.onNativePlaybackEnded = function () {
+    this._seq++;
     this._paused = true;
-    if (completed && this._index + 1 < this._queue.length) {
-      this._startQueueItem(this._index + 1, { startPositionTicks: 0 });
-      return;
-    }
     try {
       if (this.events && this.events.trigger) {
         this.events.trigger(this, 'stopped', [{ item: this._queue[this._index] }]);
@@ -357,15 +391,27 @@
     } catch (e) {}
   };
 
+  /* The native player is waiting behind its "Up next" screen: start the item, or close the player if that fails. */
+  JellyfinTvExoPlayer.prototype._continueWith = function (idx, opts) {
+    var close = function () { try { host.stopNative(); } catch (e) {} };
+    if (idx < 0 || idx >= this._queue.length) { close(); return; }
+    var self = this, seq = this._seq + 1;
+    this._startQueueItem(idx, opts).catch(function () { if (self._seq === seq) close(); });
+  };
   JellyfinTvExoPlayer.prototype.onNativeNext = function () {
-    if (this._index + 1 < this._queue.length) {
-      this._startQueueItem(this._index + 1, { startPositionTicks: 0 });
-    }
+    this._continueWith(this._index + 1, { startPositionTicks: 0 });
   };
   JellyfinTvExoPlayer.prototype.onNativePrev = function () {
-    if (this._index > 0) {
-      this._startQueueItem(this._index - 1, { startPositionTicks: 0 });
-    }
+    this._continueWith(this._index - 1, { startPositionTicks: 0 });
+  };
+  JellyfinTvExoPlayer.prototype.onNativeAudioUnplayable = function (positionMs, audioIndex, subtitleIndex) {
+    this._continueWith(this._index, {
+      startPositionTicks: Math.floor(positionMs * 10000),
+      mediaSourceId: this._mediaSourceId || null,
+      audioStreamIndex: audioIndex >= 0 ? audioIndex : null,
+      subtitleStreamIndex: subtitleIndex,
+      serverAudio: true
+    });
   };
 
   JellyfinTvExoPlayer.prototype.stop = function () {
@@ -429,7 +475,7 @@
       deviceName: function () { return info.deviceName || 'Jellyfin TV+'; },
       deviceId: function () { return info.deviceId || 'jellyfintv'; },
       appName: function () { return info.appName || 'Jellyfin TV+'; },
-      appVersion: function () { return info.appVersion || '2.4'; },
+      appVersion: function () { return info.appVersion || ''; },
       exit: function () { try { host && host.exitApp && host.exitApp(); } catch (e) {} }
     }
   };

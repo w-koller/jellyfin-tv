@@ -14,13 +14,24 @@ android {
         applicationId 'dev.wkoller.jellyfintv'
         minSdk 23
         targetSdk Math.min(tvCompileSdk, 35)
-        versionCode 8
-        versionName '2.4'
+        versionCode 9
+        versionName '2.5'
+        // 32-bit and 64-bit ARM cover every Android TV / Google TV box; keeps the FFmpeg decoder small.
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     buildTypes {
         release {
-            minifyEnabled false
+            // What build-and-install.sh installs. Signed with this computer's debug key on purpose, so it
+            // installs over earlier (debug) builds and keeps the TV's settings and sign-in.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.debug
         }
     }
 
@@ -31,8 +42,10 @@ android {
 }
 
 dependencies {
-    def media3Version = '1.5.1'
+    def media3Version = '1.8.0'
     implementation "androidx.media3:media3-exoplayer:$media3Version"
     implementation "androidx.media3:media3-exoplayer-hls:$media3Version"
     implementation "androidx.media3:media3-ui:$media3Version"
+    // Software AC3/EAC3/DTS/TrueHD decoding for TVs without those decoders (GPL-3.0). The version must match Media3.
+    implementation "org.jellyfin.media3:media3-ffmpeg-decoder:$media3Version+1"
 }
