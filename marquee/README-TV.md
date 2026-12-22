@@ -13,7 +13,8 @@ Everything new only applies in Jellyfin's TV layout (`html.layout-tv`); desktop 
 | v3 | marquee-v3.js | marquee-tv-section-v3.css | replaced |
 | v4 | marquee-v4.js | marquee-tv-section-v4.css | rollback (applied 20 Dec 2026) |
 | v5 | marquee-v5.js | marquee-tv-section-v5.css | rollback (applied 21 Dec 2026) |
-| v6 (Vitrine) | `../vitrine/vitrine.js` (`marquee-v6.js`) | `../vitrine/vitrine.css` (`marquee-base-v6.css` + `marquee-tv-section-v6.css`) | **live** (renamed to **Vitrine**, applied 21 Dec 2026) |
+| v6 (Vitrine) | `vitrine-before-v7.js` | `vitrine-before-v7.css` (whole Custom CSS) | **live** (applied 21 Dec 2026); rollback for v7 |
+| v7 (Vitrine) | `../vitrine/vitrine.js` | `../vitrine/vitrine.css` (whole Custom CSS) | ready, not applied yet |
 
 server-branding-before-v3.json is the server's full branding settings (all Custom CSS) just before v3 was applied.
 
@@ -65,6 +66,19 @@ v6 (Apple TV+ Minimal Cinema Glass + Option A Web Video Player):
   (obsidian `#0c0d10`, crisp pure-white primary pills/progress bars/tabs, translucent frosted-glass secondary buttons/badges/dialogs, subtle sky-blue `#73d1ff` active indicators).
 - Restyles Jellyfin Web's video player OSD (`.osdHeader`, `.videoOsdBottom`) to match Option A: soft top/bottom cinema gradients, pure-white capsule progress scrubber, circular frosted-glass icon controls, and a live `Ends at HH:MM` glass pill injected by `marquee-v6.js`.
 - Disables `backdrop-filter` blur on `.layout-tv` while preserving translucent Cinema Glass fills & hairline borders for 60 fps low-RAM TV performance.
+
+v7 (performance and polish):
+- The banner's selected button stays selected when the banner changes title.
+- On TV, the banner stops changing (and loading images) while it's scrolled off screen.
+- On TV, Jellyfin's own backdrop, hidden behind Vitrine's, is no longer drawn, and trailers play without a GPU mask.
+- The Inter font is loaded by the script on desktop and phones only; TVs no longer contact Google Fonts.
+- TV header: no dark line, one Home button, and the last library link fades out at the edge.
+- `window.__vitrineStop` lets the Jellyfin TV+ app stop trailers and theme songs before its player starts.
+
+## Apply v7
+- Script: paste `../vitrine/vitrine.js` into Dashboard > JavaScript Injector > Vitrine and save.
+- CSS: replace all of Dashboard > Branding > Custom CSS with `../vitrine/vitrine.css` and save.
+- Do both together: the CSS no longer loads the desktop font, the script does. Then exit and reopen the app on each TV.
 
 ## Apply v6
 - Script: paste `marquee-v6.js` into Dashboard > JavaScript Injector > Marquee and save.
