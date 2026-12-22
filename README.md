@@ -39,6 +39,7 @@ In practice, that meant you could polish your Jellyfin server to perfection in a
 
 2. **[`JellyfinTV/`](JellyfinTV/)** — **Jellyfin TV+**, a lightweight Android TV / Google TV companion app (`dev.wkoller.jellyfintv`) that loads your customised **Jellyfin 12.4** web UI in TV layout and hands full-screen playback off to a native **Media3 ExoPlayer**:
    - **Native Media3 ExoPlayer Direct Play** for MKV/MP4/H.264/HEVC/VP9/AV1/AC3/EAC3/AAC/Opus + embedded/external SRT/ASS/PGSSUB subtitles (with automatic HLS fallback when needed).
+   - **Surround sound on any speaker** — with a Bluetooth speaker, 5.1/7.1 audio is decoded and mixed to stereo in the app (`Sound: Auto / Stereo` in the Menu panel). Uses Jellyfin's FFmpeg decoder for Media3, which is **GPL-3.0**: keep that in mind if you redistribute the APK.
    - **0% WebView CPU during playback** — pauses and hides the WebView while rendering directly to a hardware `SurfaceView`, keeping even 918 MB low-RAM TVs smooth.
    - **Cinema Glass Native ExoPlayer OSD** — crisp custom vector icons, pure-white focusable capsule timeline with **Jellyfin 12.4 Trickplay scrubbing preview thumbnails**, coalesced & accelerating seeks (`10s → 30s → 60s → 120s`), chapter dividers, **`Ends at HH:MM`** finish clock, dark glass side-panel (Audio, Subtitles, Chapters, Speed, Aspect Ratio, persisted Subtitle Size, Media Info HUD), **Skip Intro / Credits** (via Jellyfin 12.4 Media Segments), **Up Next** card, and graceful in-player error retry.
    - **Automatic 1080p vs. 4K Detection** — caps 4K transcoding to 1080p automatically on 1080p/720p TVs while leaving 4K TVs unrestricted (overridable per TV via the remote **Menu** button).
@@ -185,7 +186,7 @@ Requires **JDK 17+** and the **Android SDK** (`platforms;android-35` and `platfo
 - Or build manually with Gradle and push via `adb`:
   ```bash
   cd JellyfinTV
-  ./gradlew assembleDebug -PtvCompileSdk=35
+  ./gradlew assembleRelease -PtvCompileSdk=35
   adb connect 192.168.1.50:5555
   adb -s 192.168.1.50:5555 install -r app/build/outputs/apk/debug/app-debug.apk
   ```
@@ -199,7 +200,7 @@ Requires **JDK 17+** and the **Android SDK** (`platforms;android-35` and `platfo
 | **Anywhere in App** | `Menu` | Open **Jellyfin TV+** setup panel (Server URL, Reload App, Native/WebView Player toggle, 1080p Limit, Display Mode) |
 | **Browsing** | `Back` | Close dialog/popup → Navigate back → Jump to top of Home → Press `Back` twice within 2 s to exit |
 | **Library Grid** | `Right` at row end | Jump into the **A–Z Letter Picker** (`Up`/`Down` letters, `OK` filter, `Left` back to grid) |
-| **ExoPlayer (OSD Hidden)** | `OK` / `Enter` | Toggle Play/Pause & show OSD *(or trigger **Skip Intro** / **Play Next** when visible)* |
+| **ExoPlayer (OSD Hidden)** | `OK` / `Enter` | Toggle Play/Pause & show OSD *(or trigger **Skip Intro** when visible; on the **Up Next** card, `Left`/`Right` choose **Play now** or **Dismiss** and `Back` dismisses it)* |
 | **ExoPlayer (OSD Hidden)** | `Left` / `Right` | Coalesced smart seek (`10s → 30s → 60s → 120s` when tapped/held) with live **Trickplay** frame & chapter preview |
 | **ExoPlayer (OSD Hidden)** | `Up` / `Down` | Show Cinema Glass OSD |
 | **ExoPlayer (OSD Visible)** | `Up` / `Down` | Toggle focus between the capsule timeline (with live **Trickplay** preview) and transport buttons |
@@ -212,7 +213,7 @@ Requires **JDK 17+** and the **Android SDK** (`platforms;android-35` and `platfo
 - [`vitrine/`](vitrine/) — Production **Vitrine** theme files (`vitrine.js`, `vitrine.css`, plus split `vitrine-base.css` and `vitrine-tv.css`).
 - [`JellyfinTV/`](JellyfinTV/) — **Jellyfin TV+** Android TV / Google TV project (`MainActivity.java`, `NativePlayerController.java`, `assets/nativeshell.js`, vector-rendered `banner.png` & `ic_launcher.png`, and `build-and-install.sh`).
 - [`benchmark_report.md`](benchmark_report.md) — Real-device ADB benchmarks (cold launch latency, PSS/RSS memory, `gfxinfo` frame pacing) measured on a 918 MB TCL Android 11 TV and a 4K Chromecast with Google TV.
-- [`marquee/`](marquee/) — Historical version snapshots (`before-tv` through `v6`) preserved for easy copy-paste rollback on your server (see [`marquee/README-TV.md`](marquee/README-TV.md)).
+- [`marquee/`](marquee/) — Historical version snapshots (`before-tv` through `vitrine-before-v7`) preserved for easy copy-paste rollback on your server (see [`marquee/README-TV.md`](marquee/README-TV.md)).
 
 ---
 

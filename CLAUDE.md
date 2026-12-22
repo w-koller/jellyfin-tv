@@ -25,18 +25,19 @@ so never overwrite an older version in place.
 
 - Plain Java with AndroidX (`android.useAndroidX=true`) and minimal Media3
   ExoPlayer dependencies (`media3-exoplayer`, `media3-exoplayer-hls`,
-  `media3-ui` `1.5.1`). Core code is `MainActivity.java`,
+  `media3-ui` `1.8.0`) plus Jellyfin's `media3-ffmpeg-decoder` (`1.8.0+1`,
+  GPL-3.0; its version must match Media3). Core code is `MainActivity.java`,
   `NativePlayerController.java`, and `assets/nativeshell.js`, with UI built in
   code (no layout XML).
 - AGP 8.7.3, Gradle 8.11.1, Java 11 source/target, minSdk 23.
   `compileSdk` comes from `-PtvCompileSdk` (the build script passes the highest
   platform in the SDK; default 35); `targetSdk` is capped at 35.
 - Build + install: `bash JellyfinTV/build-and-install.sh` (finds the SDK and
-  Java 17+, writes `local.properties`, runs `./gradlew assembleDebug`, installs
-  the debug APK on the TV, launches it). Build only:
+  Java 17+, writes `local.properties`, runs `./gradlew assembleRelease`, installs
+  the R8-shrunk release APK (signed with this computer's debug key) on the TV, launches it). Build only:
   `cd JellyfinTV && ./gradlew assembleDebug -PtvCompileSdk=35`.
 - Bump `versionCode`/`versionName` in `app/build.gradle` when shipping a change
-  (currently `versionCode 8`, `versionName '2.4'`, app name `Jellyfin TV+`).
+  (currently `versionCode 9`, `versionName '2.5'`; code reads `BuildConfig.VERSION_NAME`, app name `Jellyfin TV+`).
 - Cleartext HTTP is allowed on purpose (home LAN server):
   `usesCleartextTraffic` + `res/xml/network_security_config.xml`.
 
@@ -50,6 +51,14 @@ How it works (`MainActivity` + `NativePlayerController` + `nativeshell.js`):
   WebView CPU during playback), with native D-pad OSD, audio/subtitle track
   pickers, MPEG-TS HLS fallback for unsupported codecs (e.g. TrueHD), and
   background Jellyfin `/Sessions/Playing*` progress reporting.
+- **Sound output** (`AudioRoute`, `StereoDownmix`): with a Bluetooth speaker, or
+  "Sound: Stereo" in the Menu panel, the app decodes everything and mixes it to
+  stereo itself. Media3 skips its own Bluetooth check on Android 13+ TVs, which is
+  the suspected cause of silent surround titles on the Chromecast. FFmpeg decodes
+  AC3/EAC3 only when the TV can't. If no audio track is playable, the server is asked
+  for stereo AAC. Options > Media Info HUD shows the real output on its `Output:` line.
+- Next/previous episode keeps the native player on screen (`beginTransition`); the
+  page's `stopped` event fires only when playback really ends.
 - Detects physical TV display mode (`Display.getMode()`) and sets `html.tv-4k`
   or `html.tv-1080p` (`window.__jellyfinTvDisplay`) so Marquee scales cleanly
   for both 4K and 1080p displays.
@@ -85,7 +94,10 @@ Production files for copy-paste deployment live in `vitrine/` (`vitrine.js` + `v
 - Lives on the Jellyfin server, applied by hand: the script goes in
   Dashboard > JavaScript Injector > "Vitrine"; the full CSS (`vitrine/vitrine.css`)
   goes in Dashboard > Branding > Custom CSS (moved from General in Jellyfin 12.4).
-- **Live version: Vitrine (v6)** (`vitrine/vitrine.js` + `vitrine/vitrine.css`,
+- **Vitrine v7** is in `vitrine/` but **not applied to the server yet**; roll back with
+  `marquee/vitrine-before-v7.*`. `vitrine.css` is generated: `vitrine-base.css`, a blank
+  line, then `vitrine-tv.css`. Edit those two, not the bundle.
+- **Live version: Vitrine (v6)** (`marquee/vitrine-before-v7.js` + `marquee/vitrine-before-v7.css`,
   applied 21 Dec 2026 — Apple TV+ Minimal Cinema Glass theme, ambient TV backdrops,
   & Option A Web Video Player).
   Rollback copies: `marquee/marquee-before-tv.*`, v1–v5.
