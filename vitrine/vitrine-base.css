@@ -1,5 +1,4 @@
 /* Vitrine — Apple TV+ Minimal (Cinema Glass) theme for Jellyfin (pairs with vitrine.js in JavaScript Injector) */
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
 :root {
   --mq-accent: #ffffff;
   --mq-sky: #73d1ff;

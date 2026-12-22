@@ -1,4 +1,4 @@
-/* Vitrine (formerly Marquee v6) — Apple TV+ Minimal (Cinema Glass) theme & TV navigation for Jellyfin:
+/* Vitrine v7 (formerly Marquee) — Apple TV+ Minimal (Cinema Glass) theme & TV navigation for Jellyfin:
    featured hero trailer banner, hover/focus previews, details trailers, ambient TV backdrops, Option A Cinema Glass Web OSD, header links, theme songs on by default. */
 (function () {
   'use strict';
@@ -141,6 +141,16 @@
       if (this.el.textContent !== txt) this.el.textContent = txt;
     }
   };
+
+  /* Inter for desktop and phones. TVs use their built-in Roboto, so they never ask Google for it. */
+  function loadFont() {
+    if (tv() || document.getElementById('mq-font')) return;
+    var l = document.createElement('link');
+    l.id = 'mq-font';
+    l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap';
+    document.head.appendChild(l);
+  }
 
   var SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
   var Media = {
@@ -463,12 +473,12 @@
   }
 
   var Hero = {
-    el: null, items: [], idx: 0, yt: null, currentSrc: null, timers: [], visible: true, suspended: false, loading: false, uid: null,
+    el: null, items: [], idx: 0, yt: null, currentSrc: null, timers: [], visible: true, waiting: false, suspended: false, loading: false, uid: null,
 
     mount: function (tab) {
       if (this.el && this.uid !== uid()) this.unmount();
       if (this.el && tab.contains(this.el)) {
-        if (this.suspended) { this.suspended = false; this.layout(); if (this.items.length) this.show(this.idx); }
+        if (this.suspended) { this.suspended = false; this.visible = true; this.layout(); if (this.items.length) this.show(this.idx); this.visibility(); }
         return;
       }
       if (this.loading) return;
@@ -533,6 +543,7 @@
       var el = this.el, self = this;
       if (!el || !this.items.length || videoActive) return;
       this.clear();
+      this.waiting = false;
       this.idx = i;
       var it = this.items[i];
       el.classList.remove('is-playing', 'is-ready');
@@ -546,6 +557,9 @@
       if (it.Genres && it.Genres.length) meta.push(esc(it.Genres.slice(0, 3).join(' \u2022 ')));
       var resume = it.UserData && it.UserData.PlaybackPositionTicks > 0;
       var info = $('.mq-hero__info', el);
+      /* The buttons are rebuilt for each title: put the remote's selection back on the same one */
+      var a = document.activeElement;
+      var had = !a || !info.contains(a) ? '' : a.classList.contains('mq-btn--info') ? '.mq-btn--info' : '.mq-btn--play';
       info.innerHTML =
         '<div class="mq-hero__fade">' +
         (lg ? '<img class="mq-hero__logo" src="' + lg + '" alt="' + esc(it.Name) + '">' : '<h2 class="mq-hero__title">' + esc(it.Name) + '</h2>') +
@@ -557,6 +571,7 @@
         '</div></div>';
       $('.mq-btn--play', info).addEventListener('click', function () { play(it); });
       $('.mq-btn--info', info).addEventListener('click', function () { openDetails(it); });
+      if (had) { try { $(had, info).focus({ preventScroll: true }); } catch (e) {} }
       var rating = $('.mq-rating', el);
       rating.textContent = it.OfficialRating || '';
       rating.style.display = it.OfficialRating ? '' : 'none';
@@ -595,6 +610,9 @@
       var self = this;
       this.clear();
       if (!this.items.length || videoActive) return;
+      /* On TV, don't load new banners while the banner is scrolled away; visibility() picks this up again */
+      if (tv() && !this.visible) { this.waiting = true; return; }
+      this.waiting = false;
       var go = function () { if (!videoActive) self.show((self.idx + 1) % self.items.length); };
       if (delay) this.timers.push(setTimeout(go, delay)); else go();
     },
@@ -615,7 +633,7 @@
     unmount: function () {
       this.clear();
       if (this.el) this.el.remove();
-      this.el = null; this.items = []; this.idx = 0; this.suspended = false;
+      this.el = null; this.items = []; this.idx = 0; this.suspended = false; this.waiting = false; this.visible = true;
     },
     layout: function () {
       var el = this.el;
@@ -637,6 +655,8 @@
           this.stopTrailer();
         } else if (this.pendingVid) {
           this.startTrailer(this.pendingVid);
+        } else if (this.waiting) {
+          this.next(1500);
         }
         return;
       }
@@ -1504,6 +1524,9 @@
     if (tv()) TvNav.tidy(isHome, isDetails);
   }
 
+  /* Called by the Jellyfin TV+ app just before its native player starts: no trailer or theme song may keep playing */
+  window.__vitrineStop = stopAllMedia;
+
   /* Hook called by JellyfinTV MainActivity.onTrimMemory() under Android memory pressure */
   window.__marqueeTrim = function () {
     itemCache.clear();
@@ -1517,6 +1540,7 @@
 
   function boot() {
     if (!window.ApiClient || !document.body) { setTimeout(boot, 400); return; }
+    loadFont();
     Pop.init();
     Media.init();
     TvNav.init();
