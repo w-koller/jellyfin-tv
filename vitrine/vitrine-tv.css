@@ -87,7 +87,7 @@
   transition: opacity .12s ease !important;
 }
 .mq-pop--tv .mq-pop__media { width: 56%; flex: none; }
-.mq-pop--tv .mq-pop__media::after { background: linear-gradient(90deg, rgba(24,24,24,0) 60%, rgba(24,24,24,.95) 100%), linear-gradient(0deg, rgba(24,24,24,.7) 0%, rgba(24,24,24,0) 40%); }
+.mq-pop--tv .mq-pop__media::after { background: linear-gradient(90deg, rgba(20,22,28,0) 60%, rgba(20,22,28,.95) 100%), linear-gradient(0deg, rgba(20,22,28,.7) 0%, rgba(20,22,28,0) 40%); }
 .mq-pop--tv .mq-pop__body { flex: 1; min-width: 0; padding: .8em 1em; display: flex; flex-direction: column; justify-content: center; }
 .mq-pop--tv .mq-pop__actions { display: none; }
 .mq-pop--tv .mq-pop__name { margin-top: 0; }
@@ -102,8 +102,8 @@
 .layout-tv .itemDetailPage .itemBackdrop::after {
   content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background:
-    linear-gradient(77deg, rgba(20,20,20,.92) 0%, rgba(20,20,20,.6) 34%, rgba(20,20,20,0) 64%),
-    linear-gradient(0deg, var(--mq-bg) 0%, rgba(20,20,20,.65) 18%, rgba(20,20,20,0) 44%),
+    linear-gradient(77deg, rgba(12,13,16,.92) 0%, rgba(12,13,16,.6) 34%, rgba(12,13,16,0) 64%),
+    linear-gradient(0deg, var(--mq-bg) 0%, rgba(12,13,16,.65) 18%, rgba(12,13,16,0) 44%),
     linear-gradient(180deg, rgba(0,0,0,.5) 0%, rgba(0,0,0,0) 16%);
 }
 .layout-tv .itemDetailPage .detailLogo {
@@ -156,7 +156,7 @@
 }
 
 /* ----- v4: TV performance optimisations ----- */
-/* Use local TV system fonts instead of fetching/rasterising 5 Google Fonts Inter weights */
+/* Use local TV system fonts (vitrine.js loads Inter on desktop and phones only) */
 .layout-tv { --mq-font: Roboto, "Noto Sans", system-ui, sans-serif; }
 
 /* Disable expensive offscreen blur filters (drop-shadow) on logos */
@@ -238,7 +238,7 @@ html.layout-tv.mq-bg-on { background-color: var(--mq-bg) !important; }
 }
 .layout-tv.mq-bg-on .backdropContainer { z-index: -3 !important; }
 .layout-tv.mq-bg-on .backgroundContainer { z-index: -2 !important; background-color: transparent !important; }
-.layout-tv.mq-bg-on .backgroundContainer.withBackdrop { background-color: rgba(16, 16, 18, .76) !important; }
+.layout-tv.mq-bg-on .backgroundContainer.withBackdrop { background-color: rgba(12, 13, 16, .76) !important; }
 
 /* Marquee's double-buffered ambient TV backdrop (GPU opacity fade only, no blur filter) */
 .mq-bg {
@@ -254,8 +254,8 @@ html.layout-tv.mq-bg-on { background-color: var(--mq-bg) !important; }
 .mq-bg__scrim {
   position: absolute; inset: 0; pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(16, 16, 18, .66) 0%, rgba(16, 16, 18, .78) 52%, rgba(16, 16, 18, .88) 100%),
-    radial-gradient(ellipse at 72% 24%, rgba(16, 16, 18, 0) 0%, rgba(16, 16, 18, .44) 100%);
+    linear-gradient(180deg, rgba(12, 13, 16, .66) 0%, rgba(12, 13, 16, .78) 52%, rgba(12, 13, 16, .88) 100%),
+    radial-gradient(ellipse at 72% 24%, rgba(12, 13, 16, 0) 0%, rgba(12, 13, 16, .44) 100%);
 }
 
 /* Blend Hero and Details top backdrops seamlessly into the ambient page backdrop below */
@@ -276,7 +276,7 @@ html.layout-tv.mq-bg-on { background-color: var(--mq-bg) !important; }
 }
 .layout-tv.mq-bg-on .itemDetailPage .itemBackdrop::after {
   background:
-    linear-gradient(77deg, rgba(16, 16, 18, .88) 0%, rgba(16, 16, 18, .52) 34%, rgba(16, 16, 18, 0) 64%),
+    linear-gradient(77deg, rgba(12, 13, 16, .88) 0%, rgba(12, 13, 16, .52) 34%, rgba(12, 13, 16, 0) 64%),
     linear-gradient(180deg, rgba(0, 0, 0, .5) 0%, rgba(0, 0, 0, 0) 16%) !important;
 }
 
@@ -311,4 +311,28 @@ html.layout-tv.mq-bg-on { background-color: var(--mq-bg) !important; }
 .layout-tv .mediaSourceIndicator {
   background: rgba(18, 20, 26, .88) !important;
   border: 1px solid rgba(255, 255, 255, .32) !important;
+}
+
+/* ----- v7: performance and polish ----- */
+/* Jellyfin's own backdrop sits completely behind .mq-bg but was still being decoded and faded */
+.layout-tv.mq-bg-on .backdropContainer { display: none !important; }
+
+/* A mask makes the GPU redraw every trailer frame off-screen first: while a trailer plays, fade it out with a plain
+   gradient on top (the shade) instead */
+.layout-tv.mq-bg-on .mq-hero.is-playing .mq-hero__frame { -webkit-mask-image: none; mask-image: none; }
+.layout-tv.mq-bg-on .mq-hero.is-playing .mq-hero__shade {
+  background:
+    linear-gradient(77deg, rgba(0, 0, 0, .72) 0%, rgba(0, 0, 0, .35) 38%, rgba(0, 0, 0, 0) 68%),
+    linear-gradient(0deg, var(--mq-bg) 0%, rgba(12, 13, 16, .55) 14%, rgba(12, 13, 16, 0) 30%),
+    linear-gradient(180deg, rgba(0, 0, 0, .45) 0%, rgba(0, 0, 0, 0) 18%) !important;
+}
+
+/* Header: no hairline across the artwork, one Home (the link, not also the button), and the last link fades out
+   at the edge instead of being chopped mid-icon */
+.layout-tv .skinHeader:not(.mq-solid) { border-bottom: 0 !important; }
+.layout-tv.mq-has-nav .headerHomeButton { display: none !important; }
+.layout-tv .mq-nav {
+  padding-right: 2.2em; scroll-padding-right: 2.4em;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2.2em), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 2.2em), transparent 100%);
 }
