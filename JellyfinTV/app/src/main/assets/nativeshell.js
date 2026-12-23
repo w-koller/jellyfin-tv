@@ -128,6 +128,13 @@
     return Promise.resolve(buildExoDeviceProfile());
   };
 
+  /* The details page passes its drop-down values, which are strings ("2"); stream indexes are numbers. */
+  function streamIndex(v) {
+    if (v == null || v === '') return null;
+    v = Number(v);
+    return isNaN(v) ? null : v;
+  }
+
   JellyfinTvExoPlayer.prototype.play = function (options) {
     var self = this;
     options = options || {};
@@ -139,8 +146,8 @@
     return this._startQueueItem(this._index, {
       startPositionTicks: options.startPositionTicks || 0,
       mediaSourceId: options.mediaSourceId || null,
-      audioStreamIndex: options.audioStreamIndex != null ? options.audioStreamIndex : null,
-      subtitleStreamIndex: options.subtitleStreamIndex != null ? options.subtitleStreamIndex : null
+      audioStreamIndex: streamIndex(options.audioStreamIndex),
+      subtitleStreamIndex: streamIndex(options.subtitleStreamIndex)
     });
   };
 
