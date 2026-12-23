@@ -77,6 +77,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -720,6 +721,8 @@ public class NativePlayerController {
     private final AudioManager audioManager;
     private boolean audioCallbackRegistered = false;
     private boolean stereoMode = false;
+    /** Set once this TV has refused raw Dolby sound: decode it here until the app restarts. */
+    private boolean decodeOnly = false;
     private boolean bluetoothOutput = false;
     private boolean serverAudio = false;
     private String audioDecoderName = "";
@@ -1160,8 +1163,8 @@ public class NativePlayerController {
         upBtns.addView(makeDialogPillButton("Dismiss", v -> dismissUpNext()));
         upNextCard.addView(upBtns);
 
-        FrameLayout.LayoutParams upLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        // A fixed width: the countdown bar would otherwise stretch the card across the screen.
+        FrameLayout.LayoutParams upLp = new FrameLayout.LayoutParams(dp(340), ViewGroup.LayoutParams.WRAP_CONTENT);
         upLp.gravity = Gravity.BOTTOM | Gravity.END;
         upLp.setMargins(0, 0, dp(44), dp(148));
         container.addView(upNextCard, upLp);
@@ -1360,15 +1363,16 @@ public class NativePlayerController {
     /** Media3's own renderers, except that a Bluetooth speaker always gets decoded stereo. */
     private DefaultRenderersFactory createRenderersFactory() {
         final boolean stereo = stereoMode;
+        final boolean decode = stereoMode || decodeOnly;
         // ON (not PREFER): the TV's own decoders come first, FFmpeg only fills in what the TV can't decode.
         return new DefaultRenderersFactory(activity) {
             @Override
             @SuppressWarnings("deprecation") // the no-context builder is the one that honours fixed capabilities
             protected AudioSink buildAudioSink(Context context, boolean enableFloatOutput, boolean enableAudioTrackPlaybackParams) {
-                if (!stereo) return super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams);
+                if (!decode) return super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams);
                 return new DefaultAudioSink.Builder()
                         .setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
-                        .setAudioProcessors(new AudioProcessor[] { StereoDownmix.createProcessor() })
+                        .setAudioProcessors(stereo ? new AudioProcessor[] { StereoDownmix.createProcessor() } : new AudioProcessor[0])
                         .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                         .build();
             }
@@ -1395,7 +1399,11 @@ public class NativePlayerController {
         if (!active || transitioning || player == null) return;
         bluetoothOutput = AudioRoute.isBluetooth(activity);
         updateAudioButton();
-        if (AudioRoute.needsStereo(activity) == stereoMode) return;
+        if (AudioRoute.needsStereo(activity) != stereoMode) rebuildPlayer();
+    }
+
+    /** Starts the player again where it was, keeping the chosen tracks, speed and paused state. */
+    private void rebuildPlayer() {
         TrackSelectionParameters tracks = player.getTrackSelectionParameters();
         boolean tracksChosen = appliedDefaultTracks;
         boolean wasPlaying = player.getPlayWhenReady();
@@ -1692,6 +1700,15 @@ public class NativePlayerController {
                 @Override
                 public void onPlayerError(PlaybackException error) {
                     Log.e(TAG, "ExoPlayer error: " + error.getErrorCodeName(), error);
+                    // Some TVs won't reopen their raw Dolby output after quick skips. Decode the sound here instead.
+                    if (!stereoMode && !decodeOnly && isAudioOutputError(error)) {
+                        decodeOnly = true;
+                        final ExoPlayer failed = player;
+                        ui.post(() -> {
+                            if (active && player != null && player == failed) rebuildPlayer();
+                        });
+                        return;
+                    }
                     showErrorOverlay(friendlyErrorMessage(error));
                 }
             });
@@ -2027,6 +2044,7 @@ public class NativePlayerController {
     }
 
     private void showScrubPreview(long targetMs, long deltaMs, boolean showDelta) {
+        if (player == null || player.getDuration() <= 0) return; // still loading: nothing to preview yet
         lastPreviewMs = targetMs;
         String chName = chapterNameAt(targetMs);
         StringBuilder sb = new StringBuilder();
@@ -2544,7 +2562,20 @@ public class NativePlayerController {
         for (Tracks.Group g : tracks.getGroups()) {
             if (g.getType() == type) out.add(g);
         }
+        // ExoPlayer groups tracks by the decoder that takes them; put them back in the file's order.
+        Collections.sort(out, (a, b) -> compareTrackIds(a.getTrackFormat(0).id, b.getTrackFormat(0).id));
         return out;
+    }
+
+    /** Compares ids such as "2" and "10", or "0:3" and "1:1" when subtitles are loaded separately, number by number. */
+    static int compareTrackIds(String a, String b) {
+        String[] x = (a == null ? "" : a).split("\\D+"), y = (b == null ? "" : b).split("\\D+");
+        for (int i = 0; i < Math.min(x.length, y.length); i++) {
+            if (x[i].isEmpty() || y[i].isEmpty()) continue;
+            int c = x[i].length() != y[i].length() ? x[i].length() - y[i].length() : x[i].compareTo(y[i]);
+            if (c != 0) return c;
+        }
+        return x.length - y.length;
     }
 
     private void selectTrack(Tracks.Group g, int track) {
@@ -2665,6 +2696,11 @@ public class NativePlayerController {
         } catch (Exception e) {
             stop(false);
         }
+    }
+
+    private static boolean isAudioOutputError(PlaybackException e) {
+        return e.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED
+                || e.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED;
     }
 
     private static String friendlyErrorMessage(PlaybackException e) {
