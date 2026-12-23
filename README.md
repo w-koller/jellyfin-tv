@@ -66,7 +66,7 @@ In practice, that meant you could polish your Jellyfin server to perfection in a
 
 | Home Hero, Local Trailers & Square Navbar | Library Grid, Ambient Backdrops & Focus Previews |
 |---|---|
-| ![TV Home with Vitrine Cinema Glass and Oppenheimer Hero](docs/media/tv-home.png) | ![TV Movies Grid with Ambient Backdrop and Focus Preview](docs/media/tv-browse.png) |
+| ![TV Home with Vitrine Cinema Glass and Kingdom of the Planet of the Apes Hero](docs/media/tv-home.png) | ![TV Movies Grid with Ambient Backdrop and Focus Preview](docs/media/tv-browse.png) |
 
 | Native Media3 ExoPlayer OSD (Cinema Glass) | Live Jellyfin 12.4 Trickplay Scrubbing Thumbnails |
 |---|---|
