@@ -15,10 +15,13 @@ so never overwrite an older version in place.
 
 - Jellyfin server: `http://192.168.68.40:8096` (the app's `DEFAULT_SERVER`;
   Jellyfin Server / Web **12.4.0**; `Themerr Connector` replaces the old `Theme Songs` plugin).
-- Kitchen TV: reached over network adb on port 5555. **The IP is not settled**:
-  `JellyfinTV/build-and-install.sh` defaults to `192.168.68.92` (override with
-  `TV=...`), while the older `install-kitchen-tv.sh` hardcodes `192.168.68.52`.
-  Ask, or check `adb devices`, before assuming one.
+- Kitchen TV (Android 11, 720p panel): `192.168.68.92:5555`, the default in
+  `JellyfinTV/build-and-install.sh`.
+- Ann's Bedroom TV (Chromecast with Google TV, Android 14, Bluetooth speaker):
+  `192.168.68.52`; its adb port changes (wireless debugging), so ask. The old
+  `install-kitchen-tv.sh` hardcodes this address: don't run it for the Kitchen TV.
+- Test plays change people's watch history: save each title's UserData first and
+  restore from that, never assume it was unwatched.
 - First adb connect needs someone at the TV to accept "Allow USB debugging?".
 
 ## JellyfinTV app (`JellyfinTV/`)
@@ -53,10 +56,13 @@ How it works (`MainActivity` + `NativePlayerController` + `nativeshell.js`):
   background Jellyfin `/Sessions/Playing*` progress reporting.
 - **Sound output** (`AudioRoute`, `StereoDownmix`): with a Bluetooth speaker, or
   "Sound: Stereo" in the Menu panel, the app decodes everything and mixes it to
-  stereo itself. Media3 skips its own Bluetooth check on Android 13+ TVs, which is
-  the suspected cause of silent surround titles on the Chromecast. FFmpeg decodes
-  AC3/EAC3 only when the TV can't. If no audio track is playable, the server is asked
+  stereo itself. FFmpeg decodes AC3/EAC3 only when the TV can't: Ann's Chromecast has
+  no AC3/EAC3 decoder, so v2.4 played those titles silently (confirmed 23 Dec 2026).
+  If a TV refuses raw Dolby output (the Kitchen TV does after quick skips), the app
+  decodes instead until it restarts (`decodeOnly`). If no audio track is playable, the server is asked
   for stereo AAC. Options > Media Info HUD shows the real output on its `Output:` line.
+- Track choice: jellyfin-web passes stream indexes as strings, and ExoPlayer lists
+  tracks by decoder, not file order; `streamIndex()` and `compareTrackIds` handle both.
 - Next/previous episode keeps the native player on screen (`beginTransition`); the
   page's `stopped` event fires only when playback really ends.
 - Detects physical TV display mode (`Display.getMode()`) and sets `html.tv-4k`
