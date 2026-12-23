@@ -13,8 +13,8 @@ Everything new only applies in Jellyfin's TV layout (`html.layout-tv`); desktop 
 | v3 | marquee-v3.js | marquee-tv-section-v3.css | replaced |
 | v4 | marquee-v4.js | marquee-tv-section-v4.css | rollback (applied 20 Dec 2026) |
 | v5 | marquee-v5.js | marquee-tv-section-v5.css | rollback (applied 21 Dec 2026) |
-| v6 (Vitrine) | `vitrine-before-v7.js` | `vitrine-before-v7.css` (whole Custom CSS) | **live** (applied 21 Dec 2026); rollback for v7 |
-| v7 (Vitrine) | `../vitrine/vitrine.js` | `../vitrine/vitrine.css` (whole Custom CSS) | ready, not applied yet |
+| v6 (Vitrine) | `vitrine-before-v7.js` | `vitrine-before-v7.css` (whole Custom CSS) | rollback (applied 21 Dec 2026) |
+| v7 (Vitrine) | `../vitrine/vitrine.js` | `../vitrine/vitrine.css` (whole Custom CSS) | **live** (applied 23 Dec 2026) |
 
 server-branding-before-v3.json is the server's full branding settings (all Custom CSS) just before v3 was applied.
 

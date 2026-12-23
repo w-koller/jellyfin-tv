@@ -100,10 +100,10 @@ Production files for copy-paste deployment live in `vitrine/` (`vitrine.js` + `v
 - Lives on the Jellyfin server, applied by hand: the script goes in
   Dashboard > JavaScript Injector > "Vitrine"; the full CSS (`vitrine/vitrine.css`)
   goes in Dashboard > Branding > Custom CSS (moved from General in Jellyfin 12.4).
-- **Vitrine v7** is in `vitrine/` but **not applied to the server yet**; roll back with
-  `marquee/vitrine-before-v7.*`. `vitrine.css` is generated: `vitrine-base.css`, a blank
+- **Live version: Vitrine v7** (`vitrine/vitrine.js` + `vitrine/vitrine.css`, applied
+  23 Dec 2026); roll back with `marquee/vitrine-before-v7.*`. `vitrine.css` is generated: `vitrine-base.css`, a blank
   line, then `vitrine-tv.css`. Edit those two, not the bundle.
-- **Live version: Vitrine (v6)** (`marquee/vitrine-before-v7.js` + `marquee/vitrine-before-v7.css`,
+- Previous version: Vitrine (v6) (`marquee/vitrine-before-v7.js` + `marquee/vitrine-before-v7.css`,
   applied 21 Dec 2026 — Apple TV+ Minimal Cinema Glass theme, ambient TV backdrops,
   & Option A Web Video Player).
   Rollback copies: `marquee/marquee-before-tv.*`, v1–v5.
