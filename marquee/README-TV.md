@@ -70,7 +70,7 @@ v6 (Apple TV+ Minimal Cinema Glass + Option A Web Video Player):
 v7 (performance and polish):
 - The banner's selected button stays selected when the banner changes title.
 - On TV, the banner stops changing (and loading images) while it's scrolled off screen.
-- On TV, Jellyfin's own backdrop, hidden behind Vitrine's, is no longer drawn, and trailers play without a GPU mask.
+- On TV, Jellyfin's own backdrop, hidden behind Vitrine's, is no longer drawn.
 - The Inter font is loaded by the script on desktop and phones only; TVs no longer contact Google Fonts.
 - TV header: no dark line, one Home button, and the last library link fades out at the edge.
 - `window.__vitrineStop` lets the Jellyfin TV+ app stop trailers and theme songs before its player starts.

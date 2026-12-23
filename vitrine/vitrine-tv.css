@@ -317,16 +317,6 @@ html.layout-tv.mq-bg-on { background-color: var(--mq-bg) !important; }
 /* Jellyfin's own backdrop sits completely behind .mq-bg but was still being decoded and faded */
 .layout-tv.mq-bg-on .backdropContainer { display: none !important; }
 
-/* A mask makes the GPU redraw every trailer frame off-screen first: while a trailer plays, fade it out with a plain
-   gradient on top (the shade) instead */
-.layout-tv.mq-bg-on .mq-hero.is-playing .mq-hero__frame { -webkit-mask-image: none; mask-image: none; }
-.layout-tv.mq-bg-on .mq-hero.is-playing .mq-hero__shade {
-  background:
-    linear-gradient(77deg, rgba(0, 0, 0, .72) 0%, rgba(0, 0, 0, .35) 38%, rgba(0, 0, 0, 0) 68%),
-    linear-gradient(0deg, var(--mq-bg) 0%, rgba(12, 13, 16, .55) 14%, rgba(12, 13, 16, 0) 30%),
-    linear-gradient(180deg, rgba(0, 0, 0, .45) 0%, rgba(0, 0, 0, 0) 18%) !important;
-}
-
 /* Header: no hairline across the artwork, one Home (the link, not also the button), and the last link fades out
    at the edge instead of being chopped mid-icon */
 .layout-tv .skinHeader:not(.mq-solid) { border-bottom: 0 !important; }
