@@ -39,7 +39,7 @@ In practice, that meant you could polish your Jellyfin server to perfection in a
 
 2. **[`JellyfinTV/`](JellyfinTV/)** — **Jellyfin TV+**, a lightweight Android TV / Google TV companion app (`dev.wkoller.jellyfintv`) that loads your customised **Jellyfin 12.4** web UI in TV layout and hands full-screen playback off to a native **Media3 ExoPlayer**:
    - **Native Media3 ExoPlayer Direct Play** for MKV/MP4/H.264/HEVC/VP9/AV1/AC3/EAC3/AAC/Opus + embedded/external SRT/ASS/PGSSUB subtitles (with automatic HLS fallback when needed).
-   - **Surround sound on any speaker** — with a Bluetooth speaker, 5.1/7.1 audio is decoded and mixed to stereo in the app (`Sound: Auto / Stereo` in the Menu panel). Uses Jellyfin's FFmpeg decoder for Media3, which is **GPL-3.0**: keep that in mind if you redistribute the APK.
+   - **Surround sound on any speaker** — with a Bluetooth speaker, 5.1/7.1 audio is decoded and mixed to stereo in the app (`Sound: Auto / Stereo` in the Menu panel). Uses Jellyfin's FFmpeg decoder for Media3 (GPL-3.0).
    - **0% WebView CPU during playback** — pauses and hides the WebView while rendering directly to a hardware `SurfaceView`, keeping even 918 MB low-RAM TVs smooth.
    - **Cinema Glass Native ExoPlayer OSD** — crisp custom vector icons, pure-white focusable capsule timeline with **Jellyfin 12.4 Trickplay scrubbing preview thumbnails**, coalesced & accelerating seeks (`10s → 30s → 60s → 120s`), chapter dividers, **`Ends at HH:MM`** finish clock, dark glass side-panel (Audio, Subtitles, Chapters, Speed, Aspect Ratio, persisted Subtitle Size, Media Info HUD), **Skip Intro / Credits** (via Jellyfin 12.4 Media Segments), **Up Next** card, and graceful in-player error retry.
    - **Automatic 1080p vs. 4K Detection** — caps 4K transcoding to 1080p automatically on 1080p/720p TVs while leaving 4K TVs unrestricted (overridable per TV via the remote **Menu** button).
@@ -220,3 +220,9 @@ Requires **JDK 17+** and the **Android SDK** (`platforms;android-35` and `platfo
 ## Credits
 
 Built for fast, frustration-free living-room and kitchen Jellyfin streaming across **LG webOS**, **Android TV**, **Google TV**, and **Web**. Powered by [Jellyfin](https://jellyfin.org/), [AndroidX Media3 ExoPlayer](https://developer.android.com/media/media3), [JavaScript Injector](https://github.com/n00bcodr/Jellyfin-JavaScript-Injector), [Themerr](https://github.com/LizardByte/Themerr-jellyfin), and [Trailarr](https://github.com/nandyalu/trailarr).
+
+---
+
+## License
+
+Vitrine and Jellyfin TV+ are free software under the [GNU General Public License v3.0](LICENSE). The Android app includes Jellyfin's [FFmpeg decoder for Media3](https://github.com/jellyfin/jellyfin-androidx-media), also GPL-3.0. Movie and show artwork in the screenshots belongs to its respective owners.
