@@ -8,7 +8,7 @@
 
 [![Jellyfin 12.4](https://img.shields.io/badge/Jellyfin-12.4-AA5CC3?style=flat-square&logo=jellyfin&logoColor=white)](#prerequisites-jellyfin-124)
 [![Vitrine Theme](https://img.shields.io/badge/Theme-Vitrine%20(Cinema%20Glass)-white?style=flat-square)](#part-1--install-vitrine-on-your-jellyfin-server-jellyfin-124)
-[![Jellyfin TV+](https://img.shields.io/badge/Android%20TV%20%2F%20Google%20TV-Release%20v1.0.0%20(App%20v2.4)-00A4DC?style=flat-square&logo=android&logoColor=white)](https://github.com/w-koller/jellyfin-tv/releases/latest)
+[![Jellyfin TV+](https://img.shields.io/badge/Android%20TV%20%2F%20Google%20TV-Release%20v2.5-00A4DC?style=flat-square&logo=android&logoColor=white)](https://github.com/w-koller/jellyfin-tv/releases/latest)
 [![LG webOS](https://img.shields.io/badge/LG%20webOS-Native%20App%20Supported-A50034?style=flat-square)](#which-devices-need-jellyfin-tv)
 
 <br />
@@ -162,12 +162,12 @@ Skip this section if you only use **LG webOS**, **Desktop Web**, or **Mobile Web
 
 #### Option 1 — Install the Prebuilt APK *(Recommended / Fastest)*
 
-1. Download **`Jellyfin-TV-Plus-v1.0.0.apk`** from the [**Latest GitHub Release**](https://github.com/w-koller/jellyfin-tv/releases/latest).
+1. Download **`Jellyfin-TV-Plus-v2.5.apk`** from the [**Latest GitHub Release**](https://github.com/w-koller/jellyfin-tv/releases/latest).
 2. Install it on your Android TV / Google TV using either method:
    - **Via ADB from your computer** *(enable **Settings → System → About → Android TV OS build** ×7 → **Developer options → USB/Wireless debugging**)*:
      ```bash
      adb connect 192.168.1.50:5555
-     adb -s 192.168.1.50:5555 install -r Jellyfin-TV-Plus-v1.0.0.apk
+     adb -s 192.168.1.50:5555 install -r Jellyfin-TV-Plus-v2.5.apk
      ```
      Accept the **"Allow USB debugging?"** prompt on the TV screen on first connection.
    - **Directly on the TV**: Copy the APK to a USB drive or transfer it via the **Downloader** / **Send Files to TV** app and install it *(allow installs from unknown sources when prompted)*.
@@ -188,7 +188,7 @@ Requires **JDK 17+** and the **Android SDK** (`platforms;android-35` and `platfo
   cd JellyfinTV
   ./gradlew assembleRelease -PtvCompileSdk=35
   adb connect 192.168.1.50:5555
-  adb -s 192.168.1.50:5555 install -r app/build/outputs/apk/debug/app-debug.apk
+  adb -s 192.168.1.50:5555 install -r app/build/outputs/apk/release/app-release.apk
   ```
 
 ---
