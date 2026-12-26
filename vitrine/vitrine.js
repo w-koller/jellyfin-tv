@@ -1,5 +1,6 @@
-/* Vitrine v7 (formerly Marquee) — Apple TV+ Minimal (Cinema Glass) theme & TV navigation for Jellyfin:
-   featured hero trailer banner, hover/focus previews, details trailers, ambient TV backdrops, Option A Cinema Glass Web OSD, header links, theme songs on by default. */
+/* Vitrine v8 (formerly Marquee) — Apple TV+ Minimal (Cinema Glass) theme & TV navigation for Jellyfin:
+   featured hero trailer banner, hover/focus previews, details trailers, ambient TV backdrops, Option A Cinema Glass Web OSD, header links, theme songs on by default,
+   Reels (full-screen trailer feed that learns each user's taste). */
 (function () {
   'use strict';
   if (window.__marquee) return;
@@ -17,19 +18,29 @@
     themeSongsDefault: true,
     tvPreviewDelay: 1500,
     tvYoutubeTrailers: false,
-    tvPreviewTrailers: false,
+    tvPreviewTrailers: true,
     tvHeroTrailerDelay: 3500,
     tvDetailTrailerDelay: 3500,
     tvBackdrops: true,
     tvBackdropsDefault: true,
-    tvBackdropDelay: 220
+    tvBackdropDelay: 220,
+    reels: {
+      personalise: true,
+      wildcard: 0.25,
+      halfLifeDays: 60,
+      quickSkip: 4000,
+      startDelay: 420,
+      signals: { play: 3, list: 1.5, info: 1, complete: 0.4, skip: -0.4 }
+    }
   };
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var api = function () { return window.ApiClient; };
   var uid = function () { try { return api() && api().getCurrentUserId(); } catch (e) { return null; } };
-  var touch = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+  /* A finger, not a mouse. Some desktops (remote sessions, virtual machines) report "no hover" with no touch screen at all. */
+  var touch = window.matchMedia('(pointer: coarse)').matches ||
+    (navigator.maxTouchPoints > 0 && window.matchMedia('(hover: none)').matches);
   var root = document.documentElement;
   /* Jellyfin's TV layout (remote control), e.g. the Jellyfin TV app on an Android TV */
   function tv() { return root.classList.contains('layout-tv'); }
@@ -77,6 +88,15 @@
   }
   function muted() { return store.get('muted', true); }
   function inApp() { return !!window.NativeShell; }
+  /* Browsers pause a video that is unmuted before the visitor's first click, tap or key press. Until then trailers
+     play muted (soundBlocked), and the first gesture turns their sound on. The saved preference is left alone. */
+  var soundBlocked = false;
+  function canSound() {
+    var ua = navigator.userActivation;
+    return inApp() || !ua || ua.hasBeenActive;
+  }
+  function blockSound() { if (!soundBlocked) { soundBlocked = true; setMuteIcons(); } }
+  function unblockSound() { soundBlocked = false; setMuteIcons(); applySound(); }
   function ytAllowed() { return !inApp() && !(tv() && !CFG.tvYoutubeTrailers); }
 
   var videoActive = false;
@@ -88,6 +108,7 @@
     Hero.suspend();
     Details.leave();
     Pop.close(true);
+    Reels.close({ stay: true });
     Theme.stop(true);
     Bg.clear();
   }
@@ -187,19 +208,24 @@
   };
 
   var localTrailers = new Map();
-  function trailerFor(it) {
-    if (!it || !trailersAllowed()) return Promise.resolve(null);
-    var vid = ytId(it);
-    var yt = vid && ytAllowed() ? { kind: 'yt', vid: vid } : null;
-    if (!(it.LocalTrailerCount > 0)) return Promise.resolve(yt);
+  function localTrailer(it) {
     if (!localTrailers.has(it.Id)) {
       cacheSet(localTrailers, it.Id, api().getLocalTrailers(uid(), it.Id).then(function (list) {
         var t = list && list[0];
         return t ? { kind: 'local', url: api().getUrl('Videos/' + t.Id + '/stream', { static: true, api_key: api().accessToken() }) } : null;
       }, function () { return null; }), 60);
     }
-    return localTrailers.get(it.Id).then(function (l) { return l || yt; });
+    return localTrailers.get(it.Id);
   }
+  function trailerFor(it) {
+    if (!it || !trailersAllowed()) return Promise.resolve(null);
+    var vid = ytId(it);
+    var yt = vid && ytAllowed() ? { kind: 'yt', vid: vid } : null;
+    if (!(it.LocalTrailerCount > 0)) return Promise.resolve(yt);
+    return localTrailer(it).then(function (l) { return l || yt; });
+  }
+  /* Trailers in the TV preview card: each TV can turn them off in Settings > Display */
+  function tvPreviewTrailers() { return store.get('tvPreviewTrailers', CFG.tvPreviewTrailers); }
   function hasTrailer(it) { return it.LocalTrailerCount > 0 || (ytAllowed() && !!ytId(it)); }
   function makePlayer(host, src, o) { return src.kind === 'local' ? new Vid(host, src.url, o) : new YT(host, src.vid, o); }
 
@@ -214,6 +240,13 @@
     this.ev = {
       playing: function () { clearTimeout(self.failT); if (o.onPlay) o.onPlay(); },
       timeupdate: function () { if (!self.revealed && v.currentTime > 0.3) { self.revealed = true; if (o.onReveal) o.onReveal(); } },
+      /* The browser refused the sound and paused the trailer: carry on without it */
+      pause: function () {
+        if (self.held || v.ended || v.muted || Date.now() - self.unmutedAt > 500) return;
+        blockSound();
+        v.muted = true;
+        self.play();
+      },
       ended: function () { if (o.onEnd) o.onEnd(); },
       error: function () { if (o.onFail) o.onFail(); }
     };
@@ -224,9 +257,14 @@
     if (p && p.catch) p.catch(function () {});
     this.failT = setTimeout(function () { if (!self.revealed && o.onFail) o.onFail(); }, 15000);
   }
-  Vid.prototype.mute = function (m) { this.v.muted = m; if (!m) this.v.volume = 0.7; };
-  Vid.prototype.pause = function () { this.v.pause(); };
-  Vid.prototype.play = function () { var p = this.v.play(); if (p && p.catch) p.catch(function () {}); };
+  Vid.prototype.mute = function (m) {
+    if (!m && !canSound()) { blockSound(); m = true; }
+    if (!m && this.v.muted) this.unmutedAt = Date.now();
+    this.v.muted = m;
+    if (!m) this.v.volume = 0.7;
+  };
+  Vid.prototype.pause = function () { this.held = true; this.v.pause(); };
+  Vid.prototype.play = function () { this.held = false; var p = this.v.play(); if (p && p.catch) p.catch(function () {}); };
   Vid.prototype.destroy = function () {
     var self = this, v = this.v;
     clearTimeout(this.failT);
@@ -448,7 +486,10 @@
     try { this.f && this.f.contentWindow && this.f.contentWindow.postMessage(JSON.stringify(msg), '*'); } catch (e) {}
   };
   YT.prototype.cmd = function (func, args) { this.post({ event: 'command', func: func, args: args || [] }); };
-  YT.prototype.mute = function (m) { this.cmd(m ? 'mute' : 'unMute'); if (!m) this.cmd('setVolume', [70]); };
+  YT.prototype.mute = function (m) {
+    if (!m && !canSound()) { blockSound(); m = true; }
+    this.cmd(m ? 'mute' : 'unMute'); if (!m) this.cmd('setVolume', [70]);
+  };
   YT.prototype.pause = function () { this.cmd('pauseVideo'); };
   YT.prototype.play = function () { this.cmd('playVideo'); };
   YT.prototype.destroy = function () {
@@ -459,21 +500,35 @@
   };
 
   function setMuteIcons() {
-    $$('.mq-mute-btn .material-icons').forEach(function (i) { i.textContent = muted() ? 'volume_off' : 'volume_up'; });
+    var off = muted() || soundBlocked;
+    $$('.mq-mute-btn .material-icons').forEach(function (i) { i.textContent = off ? 'volume_off' : 'volume_up'; });
+  }
+  /* Give whichever trailer is playing the current sound setting */
+  function applySound() {
+    if (Hero.yt && Hero.el && Hero.el.classList.contains('is-playing')) Hero.yt.mute(muted() || !!Pop.yt);
+    if (Pop.yt) Pop.yt.mute(muted());
+    if (Reels.yt) Reels.yt.mute(muted());
+    if (Details.yt) Details.yt.mute(muted() || themePlaying());
   }
   function toggleMute() {
-    store.set('muted', !muted());
+    /* Sound is already wanted, only held back by the browser: this press turns it on */
+    if (soundBlocked && !muted()) soundBlocked = false;
+    else { soundBlocked = false; store.set('muted', !muted()); }
+    if (Details.yt && !muted()) { Theme.stop(true); $$('audio').forEach(function (a) { a.pause(); }); }
     setMuteIcons();
-    if (Hero.yt && Hero.el && Hero.el.classList.contains('is-playing')) Hero.yt.mute(muted());
-    if (Pop.yt) Pop.yt.mute(muted());
-    if (Details.yt) {
-      Details.yt.mute(muted());
-      if (!muted()) { Theme.stop(true); $$('audio').forEach(function (a) { a.pause(); }); }
-    }
+    applySound();
+  }
+  function initSound() {
+    var onGesture = function (e) {
+      if (!soundBlocked || !canSound()) return;
+      if (e.target && e.target.closest && e.target.closest('.mq-mute-btn')) return;
+      unblockSound();
+    };
+    ['pointerup', 'touchend', 'click', 'keydown'].forEach(function (ev) { window.addEventListener(ev, onGesture, true); });
   }
 
   var Hero = {
-    el: null, items: [], idx: 0, yt: null, currentSrc: null, timers: [], visible: true, waiting: false, suspended: false, loading: false, uid: null,
+    el: null, items: [], idx: 0, yt: null, currentSrc: null, timers: [], visible: true, waiting: false, suspended: false, loading: false, held: false, heldSrc: null, uid: null,
 
     mount: function (tab) {
       if (this.el && this.uid !== uid()) this.unmount();
@@ -589,6 +644,7 @@
     startTrailer: function (src) {
       var self = this;
       if (!this.el || this.suspended || videoActive) return;
+      if (this.held) { this.heldSrc = src; return; }
       if (!this.visible || document.hidden) { this.pendingVid = src; return; }
       this.pendingVid = null;
       this.currentSrc = src;
@@ -609,7 +665,7 @@
     next: function (delay) {
       var self = this;
       this.clear();
-      if (!this.items.length || videoActive) return;
+      if (!this.items.length || videoActive || this.held) return;
       /* On TV, don't load new banners while the banner is scrolled away; visibility() picks this up again */
       if (tv() && !this.visible) { this.waiting = true; return; }
       this.waiting = false;
@@ -628,6 +684,22 @@
       this.pendingVid = null;
       this.currentSrc = null;
       this.stopTrailer();
+    },
+    /* TVs play one trailer at a time: a preview card holds the banner, which carries on once the card closes */
+    hold: function (on) {
+      var self = this;
+      if (on === this.held) return;
+      this.held = on;
+      if (on) {
+        var src = this.yt ? this.currentSrc : this.pendingVid;
+        this.clear();
+        this.heldSrc = src;
+        return;
+      }
+      var back = this.heldSrc;
+      this.heldSrc = null;
+      if (!this.el || this.suspended || videoActive || !this.items.length) return;
+      this.timers.push(setTimeout(function () { if (back) self.startTrailer(back); else self.next(); }, CFG.tvHeroTrailerDelay));
     },
     suspend: function () { if (this.el && !this.suspended) { this.suspended = true; this.clear(); } },
     unmount: function () {
@@ -752,7 +824,7 @@
       var bgW = isTv ? (tv4k() ? 800 : 640) : 800;
       var bg = episode && item.ImageTags && item.ImageTags.Primary ? img(item.Id, 'Primary', item.ImageTags.Primary, bgW) : backdropUrl(show, bgW);
       var lg = logoUrl(show, isTv ? (tv4k() ? 420 : 360) : 500);
-      var vid = trailersAllowed() && !(isTv && !CFG.tvPreviewTrailers) && (show.LocalTrailerCount > 0 || (ytAllowed() && !!ytId(show)));
+      var vid = trailersAllowed() && !(isTv && !tvPreviewTrailers()) && (show.LocalTrailerCount > 0 || (ytAllowed() && !!ytId(show)));
       var fav = !!(show.UserData && show.UserData.IsFavorite);
       var seen = !!(item.UserData && item.UserData.Played);
       var meta = metaBits(item.Type === 'Movie' || item.Type === 'Series' ? item : show);
@@ -840,7 +912,7 @@
           if (videoActive || self.el !== el) return;
           trailerFor(show).then(function (src) {
             if (!src || videoActive || self.el !== el) return;
-            if (isTv) Hero.stopTrailer();
+            if (isTv) { Hero.hold(true); Details.stopTrailer(); }
             self.yt = makePlayer($('.mq-pop__media', el), src, {
               own: !isTv, loop: true, start: 3,
               onPlay: function () {
@@ -849,7 +921,7 @@
                 if (Hero.yt) Hero.yt.mute(true);
               },
               onReveal: function () { if (self.el === el) el.classList.add('is-playing'); },
-              onFail: function () { if (self.yt) { self.yt.destroy(); self.yt = null; } }
+              onFail: function () { if (self.yt && self.el === el) { self.yt.destroy(); self.yt = null; Hero.hold(false); } }
             });
           });
         }, CFG.previewTrailerDelay);
@@ -861,6 +933,7 @@
       clearTimeout(this.ytT);
       this.pending = null;
       if (this.yt) { this.yt.destroy(); this.yt = null; if (Hero.yt && Hero.el && Hero.el.classList.contains('is-playing')) Hero.yt.mute(muted()); }
+      Hero.hold(false);
       if (this.card && this.cardLeave) this.card.removeEventListener('mouseleave', this.cardLeave);
       var el = this.el;
       this.el = null; this.card = null; this.cardLeave = null;
@@ -905,6 +978,7 @@
         if (!src || videoActive || self.id !== id) return;
         self.t = setTimeout(function () {
           var bd = $('.itemBackdrop', page);
+          if (tv() && Pop.yt) return;
           if (videoActive || !bd || self.id !== id || page.classList.contains('hide')) return;
           var host = document.createElement('div');
           host.className = 'mq-detail-frame';
@@ -984,7 +1058,8 @@
         };
         var links = [
           '<a href="#/home" data-home="1"><span class="material-icons">home</span><span>Home</span></a>',
-          '<a href="#/home?tab=1" data-mylist="1"><span class="material-icons">favorite</span><span>Favourites</span></a>'
+          '<a href="#/home?tab=1" data-mylist="1"><span class="material-icons">favorite</span><span>Favourites</span></a>',
+          '<a href="#/home" data-reels="1" role="button"><span class="material-icons">movie_filter</span><span>Reels</span></a>'
         ];
         (r.Items || []).forEach(function (v) {
           var drawer = $('.mainDrawer a[href*="' + v.Id + '"]');
@@ -1001,11 +1076,45 @@
         n.setAttribute('data-uid', u);
         n.setAttribute('aria-label', 'Libraries');
         n.innerHTML = links.join('');
+        $('[data-reels]', n).addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); Reels.open(); });
         left.appendChild(n);
         toggleClass(root, 'mq-has-nav', true);
         self.marked = false;
         self.mark();
       }, function () { self.building = false; });
+    },
+    /* Jellyfin 12's own header on desktop and phones, drawn instead of the one above: Reels becomes a link after
+       Favourites, or an icon beside Search when the links are folded into the menu */
+    modern: function () {
+      var bar = $('.MuiAppBar-root .MuiToolbar-root');
+      if (tv() || !bar || !uid()) return;
+      var fav = $('a[href*="home?tab=1"]', bar);
+      var like = fav && fav.offsetParent ? fav : $('a[href*="/search"]', bar);
+      var had = $('.mq-reels-link', bar);
+      if (!like || (had && had.mqLike === like)) return;
+      if (had) had.remove();
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.mqLike = like;
+      b.className = like.className + ' mq-reels-link';
+      b.title = 'Reels';
+      b.setAttribute('aria-label', 'Reels');
+      b.innerHTML = '<span class="material-icons" aria-hidden="true">movie_filter</span>' + (like === fav ? '<span>Reels</span>' : '');
+      b.addEventListener('click', function () { Reels.open(); });
+      like.parentNode.insertBefore(b, like === fav ? like.nextSibling : like);
+    },
+    /* The same for the older header on phones, which doesn't show the links */
+    phoneButton: function () {
+      var right = $('.skinHeader .headerRight');
+      if (!right || $('.mq-reels-btn', right)) return;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'headerButton headerButtonRight paper-icon-button-light mq-reels-btn';
+      b.title = 'Reels';
+      b.setAttribute('aria-label', 'Reels');
+      b.innerHTML = '<span class="material-icons" aria-hidden="true">movie_filter</span>';
+      b.addEventListener('click', function () { Reels.open(); });
+      right.insertBefore(b, right.firstChild);
     },
     mark: function () {
       var h = location.hash;
@@ -1018,7 +1127,7 @@
       var home = /^#\/home/.test(h) && !myList;
       links.forEach(function (a) {
         var pid = a.getAttribute('data-pid');
-        var on = pid ? h.indexOf(pid) !== -1 : a.getAttribute('data-mylist') ? myList : home;
+        var on = a.getAttribute('data-reels') ? false : pid ? h.indexOf(pid) !== -1 : a.getAttribute('data-mylist') ? myList : home;
         toggleClass(a, 'is-active', on);
       });
     }
@@ -1471,6 +1580,618 @@
     }
   }
 
+  /* taste:start — pure scoring, no page or server access (tested by vitrine/taste.test.js) */
+  var TasteMath = {
+    DAY: 864e5,
+    MAX_WEIGHTS: 120,
+    MAX_SEEN: 150,
+    SEEN_DAYS: 3,
+    blank: function (now) { return { v: 1, t: now, w: {}, seen: {} }; },
+
+    /* The parts of a Jellyfin item that scoring needs, so the full list stays small in memory */
+    compact: function (it) {
+      var people = it.People || [];
+      var f = [];
+      var genres = it.Genres || [];
+      genres.forEach(function (g) { f.push(['g:' + g, 1 / Math.sqrt(genres.length)]); });
+      people.filter(function (p) { return p.Type === 'Actor'; }).slice(0, 3).forEach(function (p) { f.push(['p:' + p.Name, 0.5]); });
+      people.filter(function (p) { return p.Type === 'Director'; }).slice(0, 2).forEach(function (p) { f.push(['p:' + p.Name, 0.7]); });
+      if (it.Studios && it.Studios[0]) f.push(['s:' + it.Studios[0].Name, 0.3]);
+      if (it.ProductionYear) f.push(['d:' + Math.floor(it.ProductionYear / 10) * 10, 0.3]);
+      f.push(['t:' + it.Type, 0.3]);
+      return {
+        Id: it.Id, Name: it.Name, Type: it.Type, LocalTrailerCount: it.LocalTrailerCount || 0,
+        genre: genres[0] || '', f: f, rating: it.CommunityRating || 0,
+        added: it.DateCreated ? Date.parse(it.DateCreated) || 0 : 0,
+        liked: this.historyValue(it.UserData || {}),
+        lastPlayed: it.UserData && it.UserData.LastPlayedDate ? Date.parse(it.UserData.LastPlayedDate) || 0 : 0,
+        played: !!(it.UserData && it.UserData.Played)
+      };
+    },
+    /* What the watch history says about a title: finished, rewatched, favourite or part-watched */
+    historyValue: function (ud) {
+      var v = 0;
+      if (ud.Played) v += 0.6;
+      else if (ud.PlayedPercentage > 10 || ud.PlaybackPositionTicks > 0) v += 0.4;
+      if (ud.Played && ud.PlayCount > 1) v += 0.3;
+      if (ud.IsFavorite) v += 1;
+      return v;
+    },
+    /* Traits most titles share say little about taste; rare ones say more */
+    rarity: function (all) {
+      var df = {}, n = all.length, out = {};
+      all.forEach(function (e) { e.f.forEach(function (x) { df[x[0]] = (df[x[0]] || 0) + 1; }); });
+      Object.keys(df).forEach(function (k) { out[k] = Math.max(0.15, Math.min(1.6, Math.log((n + 1) / (df[k] + 1)) / 2)); });
+      return out;
+    },
+    fade: function (ms, halfLifeDays) { return Math.pow(0.5, Math.max(0, ms) / (halfLifeDays * this.DAY)); },
+
+    /* Starting weights from the watch history, kept on a scale that Reels signals can still outweigh */
+    prior: function (all, now) {
+      var w = {}, top = 0, n = 0, self = this;
+      all.forEach(function (e) {
+        if (!e.liked) return;
+        n++;
+        var v = e.liked * (e.lastPlayed ? Math.max(0.3, self.fade(now - e.lastPlayed, 180)) : 0.6);
+        e.f.forEach(function (x) { w[x[0]] = (w[x[0]] || 0) + v * x[1]; });
+      });
+      Object.keys(w).forEach(function (k) { top = Math.max(top, w[k]); });
+      if (!top) return w;
+      var scale = 2.5 * Math.min(1, n / 8) / top;
+      Object.keys(w).forEach(function (k) { w[k] *= scale; });
+      return w;
+    },
+    aged: function (p, now, halfLifeDays) {
+      var f = this.fade(now - p.t, halfLifeDays), out = { v: 1, t: Math.max(now, p.t), w: {}, seen: {} }, self = this;
+      Object.keys(p.w).forEach(function (k) { out.w[k] = p.w[k] * f; });
+      Object.keys(p.seen).forEach(function (k) { if (now - p.seen[k] < self.SEEN_DAYS * self.DAY) out.seen[k] = p.seen[k]; });
+      return out;
+    },
+    deltas: function (e, value) {
+      var d = {};
+      e.f.forEach(function (x) { d[x[0]] = value * x[1]; });
+      return d;
+    },
+    add: function (w, d) {
+      Object.keys(d).forEach(function (k) { w[k] = Math.max(-6, Math.min(6, (w[k] || 0) + d[k])); });
+      return w;
+    },
+    /* Keep the strongest weights and the latest titles, so the saved profile stays a few KB */
+    trim: function (p) {
+      var keep = function (o, n, rank) {
+        var out = {};
+        Object.keys(o).sort(function (a, b) { return rank(o[b]) - rank(o[a]); }).slice(0, n).forEach(function (k) { out[k] = o[k]; });
+        return out;
+      };
+      var w = keep(p.w, this.MAX_WEIGHTS, Math.abs);
+      Object.keys(w).forEach(function (k) { w[k] = Math.round(w[k] * 1000) / 1000; if (!w[k]) delete w[k]; });
+      return { v: 1, t: p.t, w: w, seen: keep(p.seen, this.MAX_SEEN, Number) };
+    },
+    match: function (e, w, rare) {
+      var sum = 0, norm = 0;
+      e.f.forEach(function (x) { var s = x[1] * (rare[x[0]] || 1); sum += (w[x[0]] || 0) * s; norm += s * s; });
+      return norm ? sum / Math.sqrt(norm) : 0;
+    },
+    score: function (e, w, seen, rare, now) {
+      var s = Math.tanh(this.match(e, w, rare) / 2);
+      if (e.rating) s += Math.max(-0.12, Math.min(0.12, (e.rating - 6.5) * 0.06));
+      if (e.added && now - e.added < 30 * this.DAY) s += 0.08;
+      if (seen[e.Id]) s -= 1.2 * Math.max(0, 1 - (now - seen[e.Id]) / (this.SEEN_DAYS * this.DAY));
+      return s;
+    },
+    /* Choose the next title. o: { w, seen, rare, now, recent: main genres shown so far, wildcard, rand } */
+    pick: function (list, o) {
+      if (!list.length) return null;
+      var self = this, a = o.recent[o.recent.length - 1], b = o.recent[o.recent.length - 2];
+      if (a && a === b) {
+        var other = list.filter(function (e) { return e.genre !== a; });
+        if (other.length) list = other;
+      }
+      if (!Object.keys(o.w).length) return { e: list[Math.floor(o.rand() * list.length)], wild: false };
+      if (o.rand() < o.wildcard) {
+        var fresh = list.filter(function (e) { return !o.seen[e.Id]; });
+        if (fresh.length) list = fresh;
+        return { e: list[Math.floor(o.rand() * list.length)], wild: true };
+      }
+      var p = list.map(function (e) { return Math.exp(self.score(e, o.w, o.seen, o.rare, o.now) / 0.2); });
+      var r = o.rand() * p.reduce(function (x, y) { return x + y; }, 0);
+      for (var i = 0; i < list.length - 1; i++) { r -= p[i]; if (r <= 0) break; }
+      return { e: list[i], wild: false };
+    },
+    /* The genre or person that did most to put this title here, if anything clearly did */
+    reason: function (e, w, rare) {
+      var best = '', top = 0;
+      e.f.forEach(function (x) {
+        if (!/^[gp]:/.test(x[0]) || !(w[x[0]] >= 0.5)) return;
+        var c = w[x[0]] * x[1] * (rare[x[0]] || 1);
+        if (c > top) { top = c; best = x[0].slice(2); }
+      });
+      return best;
+    }
+  };
+  /* taste:end */
+
+  /* What Reels has learned about the signed-in user. Kept in that user's Jellyfin display preferences so it follows them
+     between devices, with a copy in this browser. Changes since the last save wait in "pending". */
+  var PREF_ID = 'vitrine-reels', PREF_APP = 'vitrine';
+  var Taste = {
+    user: null, saved: null, pending: null, history: {}, rare: {}, saveT: null, saving: null,
+    on: function () { return store.get('reelsPersonal-' + uid(), CFG.reels.personalise); },
+    fresh: function () { return { w: {}, seen: {} }; },
+    valid: function (p) { return p && p.v === 1 && p.w && p.seen && p.t ? p : TasteMath.blank(Date.now()); },
+    load: function () {
+      var self = this, u = uid();
+      if (this.user !== u) {
+        this.user = u;
+        var c = store.get('taste-' + u, null) || {};
+        this.saved = this.valid(c.saved);
+        this.pending = c.pending && c.pending.w && c.pending.seen ? c.pending : this.fresh();
+      }
+      return api().getDisplayPreferences(PREF_ID, u, PREF_APP).then(function (d) {
+        if (self.user !== u) return;
+        self.saved = self.valid(self.parse(d));
+        self.cache();
+      }).catch(function () {});
+    },
+    parse: function (d) { try { return JSON.parse(d.CustomPrefs.reels); } catch (e) { return null; } },
+    cache: function () { store.set('taste-' + this.user, { saved: this.saved, pending: this.pending }); },
+    merged: function (base, pend, now) {
+      var p = TasteMath.aged(base, now, CFG.reels.halfLifeDays);
+      TasteMath.add(p.w, pend.w);
+      Object.keys(pend.seen).forEach(function (k) { p.seen[k] = Math.max(p.seen[k] || 0, pend.seen[k]); });
+      return p;
+    },
+    /* Watch history plus everything learned: what the next pick is based on */
+    now: function () {
+      var p = this.merged(this.saved, this.pending, Date.now());
+      if (!this.on()) return { w: {}, seen: {} };
+      TasteMath.add(p.w, this.history);
+      return p;
+    },
+    learn: function (e, kind, sign) {
+      if (!this.on() || !this.pending) return;
+      TasteMath.add(this.pending.w, TasteMath.deltas(e, CFG.reels.signals[kind] * (sign || 1)));
+      this.later();
+    },
+    shown: function (e) { if (this.on() && this.pending) { this.pending.seen[e.Id] = Date.now(); this.later(); } },
+    later: function () {
+      var self = this;
+      this.cache();
+      if (!this.saveT) this.saveT = setTimeout(function () { self.save(); }, 60000);
+    },
+    /* Re-read first, then add only this device's changes, so two devices don't overwrite each other */
+    save: function () {
+      var self = this, u = this.user;
+      clearTimeout(this.saveT);
+      this.saveT = null;
+      if (this.saving || !u || u !== uid() || !this.pending) return this.saving || Promise.resolve();
+      if (!Object.keys(this.pending.w).length && !Object.keys(this.pending.seen).length) return Promise.resolve();
+      var sent = this.pending;
+      this.saving = api().getDisplayPreferences(PREF_ID, u, PREF_APP).then(function (d) {
+        var p = TasteMath.trim(self.merged(self.valid(self.parse(d)), sent, Date.now()));
+        d.CustomPrefs = d.CustomPrefs || {};
+        d.CustomPrefs.reels = JSON.stringify(p);
+        /* From here new signals collect separately; they are put back together if the save fails */
+        if (self.user === u) self.pending = self.fresh();
+        return api().updateDisplayPreferences(PREF_ID, d, u, PREF_APP).then(function () {
+          if (self.user === u) self.saved = p;
+        }, function (e) {
+          if (self.user === u) {
+            TasteMath.add(self.pending.w, sent.w);
+            self.pending.seen = Object.assign({}, sent.seen, self.pending.seen);
+          }
+          throw e;
+        });
+      }).catch(function (e) { console.warn('[Vitrine] Reels taste not saved, will retry', e); }).then(function () {
+        self.saving = null;
+        if (self.user === u) self.cache();
+      });
+      return this.saving;
+    },
+    reset: function () {
+      var self = this, u = uid();
+      return Promise.resolve(this.saving).then(function () {
+        return api().getDisplayPreferences(PREF_ID, u, PREF_APP);
+      }).then(function (d) {
+        d.CustomPrefs = d.CustomPrefs || {};
+        var p = TasteMath.blank(Date.now());
+        d.CustomPrefs.reels = JSON.stringify(p);
+        return api().updateDisplayPreferences(PREF_ID, d, u, PREF_APP).then(function () {
+          clearTimeout(self.saveT);
+          self.saveT = null;
+          self.user = u; self.saved = p; self.pending = self.fresh();
+          self.cache();
+        });
+      });
+    }
+  };
+
+  /* Reels: a full-screen feed of trailers. One video at a time; the titles either side only have artwork loaded. */
+  var Reels = {
+    el: null, track: null, yt: null, all: [], feed: [], cur: 0, slides: {}, startT: null, startedAt: 0, token: null,
+    fails: 0, idle: 0, counted: {}, pushed: false, prev: null, afterPop: null,
+
+    init: function () {
+      var self = this;
+      window.addEventListener('keydown', function (e) { if (self.el) self.key(e); }, true);
+      window.addEventListener('popstate', function () {
+        if (self.afterPop) { var f = self.afterPop; self.afterPop = null; f(); }
+        else if (self.el) self.close({ stay: true, focus: true });
+      });
+    },
+
+    /* The whole library in one request: it gives the feed, the watch history and how common each trait is */
+    load: function () {
+      var self = this;
+      var items = api().getItems(uid(), {
+        Recursive: true, IncludeItemTypes: 'Movie,Series', SortBy: 'Random', Limit: 1500,
+        Fields: 'Genres,People,Studios,LocalTrailerCount,CommunityRating,ProductionYear,DateCreated',
+        EnableUserData: true, EnableImages: false
+      }).then(function (r) { return (r.Items || []).map(function (i) { return TasteMath.compact(i); }); });
+      return Promise.all([items, Taste.load()]).then(function (r) {
+        self.all = r[0].filter(function (e) { return e.LocalTrailerCount > 0 && !e.played; });
+        Taste.rare = TasteMath.rarity(r[0]);
+        Taste.history = TasteMath.prior(r[0], Date.now());
+      });
+    },
+
+    open: function () {
+      var self = this;
+      if (this.el || videoActive || !uid()) return;
+      this.prev = document.activeElement;
+      Pop.close(true);
+      Hero.suspend();
+      Details.leave();
+      Theme.stop(true);
+      var el = this.el = document.createElement('div');
+      el.className = 'mq-reels';
+      el.tabIndex = -1;
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-modal', 'true');
+      el.setAttribute('aria-label', 'Reels');
+      /* The hidden .dialogContainer tells the Jellyfin TV+ app that Back should close this, not leave the page */
+      el.innerHTML = '<div class="dialogContainer" style="display:none !important"></div><div class="mq-reels__track"></div>' +
+        '<div class="mq-reels__msg">Loading trailers\u2026</div>' +
+        '<button class="mq-round mq-reels__close" type="button" title="Close" aria-label="Close Reels"><span class="material-icons">close</span></button>' +
+        '<div class="mq-reels__arrows"><button class="mq-round" type="button" data-dir="-1" title="Previous" aria-label="Previous trailer"><span class="material-icons">keyboard_arrow_up</span></button>' +
+        '<button class="mq-round" type="button" data-dir="1" title="Next" aria-label="Next trailer"><span class="material-icons">keyboard_arrow_down</span></button></div>';
+      this.track = $('.mq-reels__track', el);
+      this.feed = []; this.slides = {}; this.cur = 0; this.fails = 0; this.idle = 0; this.counted = {}; this.afterPop = null;
+      $('.mq-reels__close', el).addEventListener('click', function () { self.close({ focus: true }); });
+      $$('.mq-reels__arrows button', el).forEach(function (b) {
+        b.addEventListener('click', function () { self.go(Number(b.getAttribute('data-dir'))); });
+      });
+      this.gestures(el);
+      /* Jellyfin's TV layout scrolls whatever contains the focused button; the feed must stay put */
+      el.addEventListener('scroll', function (e) { e.target.scrollTop = 0; e.target.scrollLeft = 0; }, true);
+      document.body.appendChild(el);
+      toggleClass(root, 'mq-reels-open', true);
+      el.focus({ preventScroll: true });
+      /* Browser and phone Back closes Reels. The TV remote's Back arrives as a key instead. */
+      this.pushed = !tv();
+      if (this.pushed) history.pushState(Object.assign({}, history.state, { mqReels: 1 }), '', location.href);
+      this.load().then(function () {
+        if (self.el !== el) return;
+        if (!self.extend()) { self.message('No unwatched titles with a trailer on the server.'); return; }
+        self.message('');
+        self.arrive();
+      }).catch(function (e) {
+        console.warn('[Vitrine] Reels', e);
+        if (self.el === el) self.message('Reels couldn\u2019t load. Close it and try again.');
+      });
+    },
+
+    /* o.stay: leave the browser history alone (something else is already navigating). o.then: run once closed. */
+    close: function (o) {
+      o = o || {};
+      if (!this.el) return;
+      this.stop();
+      this.el.remove();
+      this.el = this.track = null;
+      this.slides = {}; this.all = []; this.feed = [];
+      toggleClass(root, 'mq-reels-open', false);
+      Taste.save();
+      var prev = this.prev, done = function () {
+        if (o.focus && prev && prev.isConnected) { try { prev.focus({ preventScroll: true }); } catch (e) {} }
+        if (o.then) o.then();
+        else if (!videoActive) setTimeout(route, 80);
+      };
+      this.prev = null;
+      if (this.pushed && !o.stay) {
+        this.afterPop = done;
+        history.back();
+      } else done();
+      this.pushed = false;
+    },
+
+    message: function (t) { var m = this.el && $('.mq-reels__msg', this.el); if (m) { m.textContent = t; m.style.display = t ? '' : 'none'; } },
+
+    /* Make sure there is a title after the current one. Picking one at a time means each choice uses the latest signals. */
+    extend: function () {
+      if (!this.all.length) return false;
+      while (this.feed.length < this.cur + 2) {
+        var used = {}, feed = this.feed;
+        /* Every title once before any comes round again */
+        feed.slice(feed.length - (feed.length % this.all.length)).forEach(function (x) { used[x.e.Id] = 1; });
+        var last = feed.length ? feed[feed.length - 1].e.Id : '';
+        var left = this.all.filter(function (e) { return !used[e.Id] && (e.Id !== last); });
+        if (!left.length) { if (feed.length) return true; left = this.all; }
+        var p = Taste.now();
+        var x = TasteMath.pick(left, {
+          w: p.w, seen: p.seen, rare: Taste.rare, now: Date.now(), wildcard: CFG.reels.wildcard, rand: Math.random,
+          recent: feed.slice(-2).map(function (y) { return y.e.genre; })
+        });
+        x.why = x.wild ? 'Something different' : TasteMath.reason(x.e, p.w, Taste.rare);
+        if (x.why && !x.wild) x.why = 'Because you like ' + x.why;
+        feed.push(x);
+      }
+      return true;
+    },
+
+    go: function (dir, auto) {
+      if (!this.el || !this.feed.length || videoActive) return;
+      var to = this.cur + dir;
+      if (to < 0 || to >= this.feed.length) return;
+      var x = this.feed[this.cur];
+      if (auto) this.idle++;
+      else {
+        this.idle = 0;
+        if (dir > 0 && Date.now() - this.startedAt < CFG.reels.quickSkip) this.count(x, 'skip');
+      }
+      this.stop();
+      this.cur = to;
+      this.extend();
+      this.arrive();
+    },
+    /* Watching or skipping counts once per title each time Reels is open */
+    count: function (x, kind) {
+      if (this.counted[x.e.Id]) return;
+      this.counted[x.e.Id] = 1;
+      Taste.learn(x.e, kind);
+    },
+
+    arrive: function () {
+      var self = this, i, keep = {};
+      for (i = Math.max(0, this.cur - 1); i <= Math.min(this.feed.length - 1, this.cur + 1); i++) {
+        keep[i] = 1;
+        if (!this.slides[i]) this.slides[i] = this.slide(this.feed[i]);
+      }
+      var focused = this.el.contains(document.activeElement) && document.activeElement.getAttribute('data-act');
+      Object.keys(this.slides).forEach(function (k) {
+        var s = self.slides[k];
+        if (!keep[k]) { s.remove(); delete self.slides[k]; return; }
+        self.place(s, Number(k) - self.cur);
+        s.classList.remove('is-playing');
+        s.setAttribute('aria-hidden', String(Number(k) !== self.cur));
+        $$('button', s).forEach(function (b) { b.tabIndex = Number(k) === self.cur ? 0 : -1; });
+      });
+      if (tv() || focused) {
+        var b = $('[data-act="' + (focused || 'play') + '"]', this.slides[this.cur]);
+        if (b) b.focus({ preventScroll: true });
+      }
+      $('.mq-reels__arrows [data-dir="-1"]', this.el).disabled = this.cur === 0;
+      this.startedAt = Date.now();
+      Taste.shown(this.feed[this.cur].e);
+      clearTimeout(this.startT);
+      this.startT = setTimeout(function () { self.start(); }, CFG.reels.startDelay);
+    },
+    place: function (s, off) { s.style.transform = 'translate3d(0,' + (off * 100) + '%,0)'; s.style.visibility = ''; },
+
+    slide: function (x) {
+      var self = this, s = document.createElement('section');
+      s.className = 'mq-reel';
+      s.innerHTML =
+        '<div class="mq-reel__art"></div><div class="mq-reel__stage"><div class="mq-reel__img"></div><div class="mq-reel__frame"></div></div>' +
+        '<div class="mq-reel__shade"></div><div class="mq-reel__info"><div class="mq-reel__text"></div><div class="mq-btns">' +
+        '<button class="mq-btn mq-reel__play" type="button" data-act="play"><span class="material-icons">play_arrow</span><span>Play</span></button>' +
+        '<button class="mq-btn mq-btn--info" type="button" data-act="info"><span class="material-icons">info_outline</span><span>More Info</span></button>' +
+        '<button class="mq-round" type="button" data-act="list" title="Add to My List" aria-label="My List"><span class="material-icons">add</span></button>' +
+        '<button class="mq-round mq-mute-btn" type="button" data-act="mute" title="Sound" aria-label="Sound"><span class="material-icons">volume_off</span></button>' +
+        '</div></div>';
+      $('.mq-reel__text', s).innerHTML = '<h2 class="mq-reel__title">' + esc(x.e.Name) + '</h2>';
+      this.track.appendChild(s);
+      setMuteIcons();
+      $('[data-act="mute"]', s).addEventListener('click', toggleMute);
+      getItem(x.e.Id).then(function (it) { if (s.isConnected) self.fill(s, x, it); }, function () {});
+      return s;
+    },
+    fill: function (s, x, it) {
+      var self = this;
+      var bg = backdropUrl(it, tv() ? (tv4k() ? 1920 : 1280) : touch ? 1280 : 1920);
+      if (bg) {
+        $('.mq-reel__img', s).style.backgroundImage = 'url("' + bg + '")';
+        if (!tv()) $('.mq-reel__art', s).style.backgroundImage = 'url("' + backdropUrl(it, 480) + '")';
+      }
+      var lg = logoUrl(it, tv() ? (tv4k() ? 700 : 550) : 700);
+      var meta = metaBits(it);
+      if (it.OfficialRating) meta.push('<span class="mq-badge">' + esc(it.OfficialRating) + '</span>');
+      if (it.Genres && it.Genres.length) meta.push(esc(it.Genres.slice(0, 3).join(' \u2022 ')));
+      $('.mq-reel__text', s).innerHTML =
+        (x.why ? '<div class="mq-reel__why">' + esc(x.why) + '</div>' : '') +
+        (lg ? '<img class="mq-reel__logo" src="' + esc(lg) + '" alt="' + esc(it.Name) + '">' : '<h2 class="mq-reel__title">' + esc(it.Name) + '</h2>') +
+        '<div class="mq-reel__meta">' + meta.join('<span class="mq-sep">|</span>') + '</div>' +
+        '<p class="mq-reel__overview">' + esc((it.Overview || '').replace(/<[^>]*>/g, ' ')) + '</p>';
+      var ud = it.UserData || {};
+      if (ud.PlaybackPositionTicks > 0) $('[data-act="play"] span:last-child', s).textContent = 'Resume';
+      $('[data-act="play"]', s).addEventListener('click', function () {
+        Taste.learn(x.e, 'play');
+        self.close({ then: function () { play(it); } });
+      });
+      $('[data-act="info"]', s).addEventListener('click', function () {
+        Taste.learn(x.e, 'info');
+        self.close({ then: function () { openDetails(it); } });
+      });
+      var lb = $('[data-act="list"]', s);
+      var mark = function (on) {
+        lb.classList.toggle('is-on', on);
+        lb.title = on ? 'Remove from My List' : 'Add to My List';
+        lb.firstChild.textContent = on ? 'done' : 'add';
+      };
+      mark(!!ud.IsFavorite);
+      lb.addEventListener('click', function () {
+        var on = !lb.classList.contains('is-on');
+        self.idle = 0;
+        api().updateFavoriteStatus(uid(), it.Id, on).then(function (r) {
+          it.UserData = Object.assign(it.UserData || {}, r || { IsFavorite: on });
+          mark(on);
+          Taste.learn(x.e, 'list', on ? 1 : -1);
+        }, function () {});
+      });
+    },
+
+    start: function () {
+      var self = this, x = this.feed[this.cur], s = this.slides[this.cur];
+      if (!this.el || !x || !s || this.yt || document.hidden || videoActive) return;
+      var token = this.token = {};
+      var fail = function () {
+        if (self.token !== token) return;
+        self.stop();
+        if (++self.fails >= 4) { self.message('Trailers aren\u2019t playing right now. You can still browse and start titles.'); return; }
+        self.go(1, true);
+      };
+      localTrailer(x.e).then(function (src) {
+        if (self.token !== token || !self.el || document.hidden) return;
+        if (!src) { fail(); return; }
+        self.yt = makePlayer($('.mq-reel__frame', s), src, {
+          onPlay: function () { if (self.yt) self.yt.mute(muted()); },
+          onReveal: function () { self.fails = 0; self.message(''); s.classList.add('is-playing'); },
+          onEnd: function () {
+            /* After several in a row with no input, nobody may be watching: keep playing but stop counting */
+            if (self.idle < 3) self.count(x, 'complete');
+            self.go(1, true);
+          },
+          onFail: fail
+        });
+      });
+    },
+    stop: function () {
+      clearTimeout(this.startT);
+      this.token = null;
+      if (this.yt) { this.yt.destroy(); this.yt = null; }
+    },
+    visibility: function () {
+      if (document.hidden) { if (this.yt) this.yt.pause(); else this.stop(); Taste.save(); }
+      else if (this.yt) this.yt.play();
+      else this.start();
+    },
+
+    /* Everything the remote or keyboard does here stays here, so Jellyfin doesn't move focus behind Reels */
+    key: function (e) {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      var k = e.key, c = e.keyCode, a = document.activeElement;
+      var inside = this.el.contains(a) && a !== this.el;
+      var use = true;
+      if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || c === 27 || c === 461) this.close({ focus: true });
+      else if (k === 'ArrowDown' || k === 'PageDown' || c === 40) this.step(1, e.repeat);
+      else if (k === 'ArrowUp' || k === 'PageUp' || c === 38) this.step(-1, e.repeat);
+      else if (k === 'ArrowLeft' || c === 37) this.move(-1, false);
+      else if (k === 'ArrowRight' || c === 39) this.move(1, false);
+      else if (k === 'Tab') this.move(e.shiftKey ? -1 : 1, true);
+      else if (k === 'm' || k === 'M') toggleMute();
+      else if ((k === 'Enter' || k === ' ') && !inside) this.move(0, false);
+      else use = false;
+      if (use) e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    },
+    step: function (dir, repeat) {
+      var now = Date.now();
+      if (repeat && now - (this.stepAt || 0) < 350) return;
+      this.stepAt = now;
+      this.go(dir);
+    },
+    move: function (dir, wrap) {
+      var list = $$('[data-act]', this.slides[this.cur] || this.el);
+      if (!tv()) list = list.concat($$('.mq-reels__arrows button, .mq-reels__close', this.el));
+      list = list.filter(function (b) { return !b.disabled && b.offsetParent; });
+      if (!list.length) return;
+      var i = list.indexOf(document.activeElement);
+      i = i === -1 ? 0 : i + dir;
+      i = wrap ? (i + list.length) % list.length : Math.max(0, Math.min(list.length - 1, i));
+      list[i].focus({ preventScroll: true });
+    },
+
+    gestures: function (el) {
+      var self = this, lastEvt = 0, stepAt = 0, stepped = false, acc = 0;
+      /* One step per wheel turn or trackpad swipe, ignoring the swipe's run-on */
+      el.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        if (e.ctrlKey) return;
+        var now = Date.now();
+        if (now - lastEvt > 180) { stepped = false; acc = 0; }
+        else if (stepped && now - stepAt > 900) { stepped = false; acc = 0; }
+        lastEvt = now;
+        acc += e.deltaMode ? e.deltaY * 30 : e.deltaY;
+        if (stepped || Math.abs(acc) < 24) return;
+        stepped = true;
+        stepAt = now;
+        self.go(acc > 0 ? 1 : -1);
+      }, { passive: false });
+      var y0 = null, t0 = 0, dy = 0;
+      var drag = function (v) { if (self.track) self.track.style.transform = v ? 'translate3d(0,' + v + 'px,0)' : ''; };
+      el.addEventListener('touchstart', function (e) {
+        y0 = e.touches.length === 1 ? e.touches[0].clientY : null;
+        t0 = Date.now(); dy = 0;
+      }, { passive: true });
+      el.addEventListener('touchmove', function (e) {
+        if (y0 === null) return;
+        e.preventDefault();
+        dy = e.touches[0].clientY - y0;
+        if (Math.abs(dy) > 8) { toggleClass(el, 'is-dragging', true); drag(dy > 0 && self.cur === 0 ? dy / 4 : dy); }
+      }, { passive: false });
+      var end = function (e) {
+        if (y0 === null) return;
+        y0 = null;
+        toggleClass(el, 'is-dragging', false);
+        drag(0);
+        var fast = Math.abs(dy) > 30 && Math.abs(dy) / Math.max(1, Date.now() - t0) > 0.35;
+        if (e.type === 'touchend' && (fast || Math.abs(dy) > window.innerHeight * 0.18)) self.go(dy < 0 ? 1 : -1);
+      };
+      el.addEventListener('touchend', end);
+      el.addEventListener('touchcancel', end);
+    }
+  };
+
+  /* Vitrine's own switches, at the end of Jellyfin's Settings > Display page. They apply straight away. */
+  var Settings = {
+    mount: function () {
+      if (!/^#\/mypreferencesdisplay/.test(location.hash)) return;
+      var form = $('.page:not(.hide) form') || $('form');
+      if (!form || !form.parentNode || $('.mq-settings')) return;
+      var el = document.createElement('section');
+      el.className = 'mq-settings';
+      el.innerHTML = '<h2>Vitrine</h2>';
+      if (tv()) {
+        this.toggle(el, 'Trailers in previews', 'Play the trailer in the card that opens beside a selected title. Applies to this TV.',
+          tvPreviewTrailers, function (on) { store.set('tvPreviewTrailers', on); });
+      }
+      this.toggle(el, 'Personalise Reels', 'Show more of what you like, based on what you watch and what you do in Reels. Applies to you on this device.',
+        function () { return Taste.on(); }, function (on) { store.set('reelsPersonal-' + uid(), on); });
+      var b = this.row(el, 'Reset Reels taste', 'Forget what Reels has learned from you on all devices. Your watch history still counts.');
+      b.addEventListener('click', function () {
+        var t = $('.mq-setting__state', b);
+        t.textContent = 'Resetting\u2026';
+        Taste.reset().then(function () { t.textContent = 'Done'; }, function () { t.textContent = 'Failed, try again'; });
+      });
+      form.parentNode.insertBefore(el, form.nextSibling);
+    },
+    row: function (el, name, help) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mq-setting';
+      b.innerHTML = '<span class="mq-setting__text"><span>' + esc(name) + '</span><small>' + esc(help) + '</small></span><span class="mq-setting__state"></span>';
+      el.appendChild(b);
+      return b;
+    },
+    toggle: function (el, name, help, get, set) {
+      var b = this.row(el, name, help);
+      b.setAttribute('role', 'switch');
+      var draw = function () { b.setAttribute('aria-checked', String(!!get())); $('.mq-setting__state', b).textContent = get() ? 'On' : 'Off'; };
+      b.addEventListener('click', function () { set(!get()); draw(); });
+      draw();
+    }
+  };
+
   var lastLibCount = -1, lastLibFirst = null;
   function tagLibraryRow() {
     var secs = $$('#homeTab .verticalSection');
@@ -1505,7 +2226,7 @@
     }
     var playing = isVideoOpen();
     setVideoActive(playing);
-    if (playing) return;
+    if (playing || Reels.el) return;
     detectTvRes();
     var h = location.hash;
     var homeTab = $('#indexPage:not(.hide) #homeTab.is-active');
@@ -1519,9 +2240,12 @@
     if (isDetails) Details.enter(); else { Details.leave(); Theme.stop(); }
     if (tv() && !isHome && !isDetails) Bg.seedFromPage();
     Nav.build();
+    Nav.phoneButton();
+    Nav.modern();
     Nav.mark();
     headerState();
     if (tv()) TvNav.tidy(isHome, isDetails);
+    Settings.mount();
   }
 
   /* Called by the Jellyfin TV+ app just before its native player starts: no trailer or theme song may keep playing */
@@ -1541,8 +2265,10 @@
   function boot() {
     if (!window.ApiClient || !document.body) { setTimeout(boot, 400); return; }
     loadFont();
+    initSound();
     Pop.init();
     Media.init();
+    Reels.init();
     TvNav.init();
     Bg.init();
     var PLAY_SEL = '.btnPlay, .btnResume, .btnShuffle, .btnPlayTrailer, .btnInstantMix, [data-action="play"], [data-action="resume"], [data-action="playallfromhere"], .mq-btn--play, .mq-round--play';
@@ -1568,7 +2294,7 @@
         if (t && t.tagName === 'VIDEO' && t.closest && t.closest('.videoPlayerContainer')) soon();
       }, true);
     });
-    window.addEventListener('hashchange', function () { Pop.close(true); soon(); });
+    window.addEventListener('hashchange', function () { Pop.close(true); Reels.close({ stay: true }); soon(); });
     document.addEventListener('viewshow', soon);
     var scrollRaf = 0;
     window.addEventListener('scroll', function () {
@@ -1584,6 +2310,7 @@
     window.addEventListener('resize', function () { if (!videoActive) Hero.layout(); });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) Theme.stop(true);
+      if (Reels.el) { Reels.visibility(); return; }
       if (!videoActive) { Hero.visibility(); Details.visibility(); }
     });
     startWatchdog();

@@ -326,3 +326,15 @@ html.layout-tv.mq-bg-on { background-color: var(--mq-bg) !important; }
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2.2em), transparent 100%);
   mask-image: linear-gradient(90deg, #000 calc(100% - 2.2em), transparent 100%);
 }
+
+/* ----- v8: Reels and Vitrine's settings ----- */
+.layout-tv .mq-reels { font-size: clamp(11px, 1.35vw, 34px); }
+/* Nothing behind the full-screen feed needs drawing */
+.layout-tv.mq-reels-open .mainAnimatedPages,
+.layout-tv.mq-reels-open .skinHeader,
+.layout-tv.mq-reels-open .mq-bg { visibility: hidden !important; }
+.layout-tv .mq-reels__close, .layout-tv .mq-reels__arrows, .layout-tv .mq-reel__art { display: none !important; }
+.layout-tv .mq-reel { transition: transform .22s ease-out; }
+.layout-tv .mq-reel .mq-btns { gap: 1.1em; }
+.layout-tv .mq-setting:focus { background: #fff !important; color: #0c0d10 !important; }
+.layout-tv .mq-setting:focus small { color: #333 !important; }

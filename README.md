@@ -33,7 +33,8 @@ In practice, that meant you could polish your Jellyfin server to perfection in a
    - **Unified Cinema Glass design language** across Desktop, Mobile, LG webOS, and TV layouts (obsidian `#0c0d10` canvas, crisp square top navbar with icons, pure-white primary pills & progress bars, frosted translucent glass secondary controls, subtle `#73d1ff` active accents).
    - **Full-Screen Ambient Backdrops on TV** that dynamically crossfade behind Home, Libraries, and Details as you browse with a remote.
    - **Featured Hero Banner with Auto-Playing Local Trailers**, ClearLogo art, ratings, and metadata.
-   - **Focus / Hover Preview Cards** beside tiles without obscuring surrounding rows.
+   - **Focus / Hover Preview Cards** beside tiles without obscuring surrounding rows, playing the title's trailer.
+   - **Reels**: a full-screen feed of trailers for unwatched titles. Scroll, swipe or use the remote, and start a title from there. It learns what each Jellyfin user likes; everything stays on your server.
    - **Cinema Glass Web Video Player** with circular frosted-glass transport controls, pure-white capsule scrubber, and a live **`Ends at HH:MM`** finish-time pill.
    - **TV Remote Ergonomics & Stability** — smooth D-pad row/grid/A–Z navigation, 1080p vs. 4K display scaling, and automatic teardown of trailers/backdrops during video playback.
 
@@ -136,11 +137,12 @@ var CFG = {
   tvHeroTrailerDelay: 3500,  // TV delay (ms) before local Hero trailer starts
   tvPreviewDelay: 1500,      // TV focus dwell (ms) before side preview card opens
   tvYoutubeTrailers: false,  // Keep false on TV (use Trailarr local trailers)
-  tvPreviewTrailers: false,  // Keep false on TV for low-RAM stability
+  tvPreviewTrailers: true,   // Trailers in the TV preview card (each TV can turn this off in Settings > Display)
   tvBackdrops: true,         // Enable dynamic ambient backdrops on TV
   tvBackdropsDefault: true,  // Auto-enable Jellyfin's Backdrops setting on TV
   tvBackdropDelay: 220,      // Debounce (ms) for D-pad backdrop crossfades
-  themeSongsDefault: true    // Auto-enable Themerr theme songs
+  themeSongsDefault: true,   // Auto-enable Themerr theme songs
+  reels: { personalise: true, wildcard: 0.25, halfLifeDays: 60 /* ... */ }  // Reels: learn tastes, 1 in 4 is a wildcard, old signals fade
 };
 ```
 
