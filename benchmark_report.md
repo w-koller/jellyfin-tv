@@ -148,8 +148,9 @@ here, so the fast browsing figures can't be compared with the TCL TV's.
 - No app crashes or "not responding" errors in any run. During one v7 run Android closed WebView's background service to free memory.
 
 **Screenshots:** on this device previews, Reels and films play on a separate hardware video layer that `screencap` leaves out, so they
-look black or grey in screenshots. With normal drawing forced, the same trailer showed up. The picture on the panel itself was not
-checked by eye.
+look black or grey in screenshots. With normal drawing forced, the same trailer showed up. The picture on the TV itself was
+confirmed by eye afterwards.
 
 **Known flaw:** on titles with no age rating, the preview card shows the year and length without a gap ("20261h 39m").
-Fixed in `vitrine/vitrine.js` on 27 Dec 2026; not yet applied to the server.
+Fixed in `vitrine/vitrine.js` and applied to the server on 27 Dec 2026. An unrated title was
+checked on the Chromecast; the TCL TV's rows had none, so only a rated card was checked there.

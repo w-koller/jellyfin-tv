@@ -103,8 +103,8 @@ Production files for copy-paste deployment live in `vitrine/` (`vitrine.js` + `v
   goes in Dashboard > Branding > Custom CSS (moved from General in Jellyfin 12.4).
 - **Live version: Vitrine v8** (`vitrine/vitrine.js` + `vitrine/vitrine.css`, applied
   26 Dec 2026; working hover trailers, TV preview trailers, Reels; tested on the TCL TV
-  and the Chromecast 27 Dec 2026, see `benchmark_report.md`; not yet on the LG; the repo's
-  `vitrine.js` also has a preview card spacing fix that isn't on the server yet); roll back to v7 with
+  and the Chromecast 27 Dec 2026, see `benchmark_report.md`; not yet on the LG; preview card
+  spacing fix applied 27 Dec 2026); roll back to v7 with
   `marquee/vitrine-before-v8.*`. `vitrine.css` is generated: `vitrine-base.css`, a blank
   line, then `vitrine-tv.css`. Edit those two, not the bundle.
 - Jellyfin 12 draws its own header on desktop and phones (`.MuiAppBar-root`); `.skinHeader` / `.mq-nav` only show on TVs.
