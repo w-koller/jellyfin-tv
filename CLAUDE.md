@@ -15,10 +15,11 @@ so never overwrite an older version in place.
 
 - Jellyfin server: `http://192.168.68.40:8096` (the app's `DEFAULT_SERVER`;
   Jellyfin Server / Web **12.4.0**; `Themerr Connector` replaces the old `Theme Songs` plugin).
-- TCL TV (Android 11, 720p panel): `192.168.68.92:5555`, the default in
+- TCL TV (Android 11, 720p panel): `192.168.68.104:5555` since 27 Dec 2026 (was `.92`), the default in
   `JellyfinTV/build-and-install.sh`.
 - Chromecast with Google TV (Android 14, Bluetooth speaker):
-  `192.168.68.52`; its adb port changes (wireless debugging), so ask. The old
+  `192.168.68.52`; its adb port changes (wireless debugging), so ask.
+  `screencap` leaves out video there (previews, Reels and films look black). The old
   `install-official-wrapper.sh` hardcodes this address: don't run it for the TCL TV.
 - Test plays change people's watch history: save each title's UserData first and
   restore from that, never assume it was unwatched.
@@ -100,9 +101,15 @@ Production files for copy-paste deployment live in `vitrine/` (`vitrine.js` + `v
 - Lives on the Jellyfin server, applied by hand: the script goes in
   Dashboard > JavaScript Injector > "Vitrine"; the full CSS (`vitrine/vitrine.css`)
   goes in Dashboard > Branding > Custom CSS (moved from General in Jellyfin 12.4).
-- **Live version: Vitrine v7** (`vitrine/vitrine.js` + `vitrine/vitrine.css`, applied
-  23 Dec 2026); roll back with `marquee/vitrine-before-v7.*`. `vitrine.css` is generated: `vitrine-base.css`, a blank
+- **Live version: Vitrine v8** (`vitrine/vitrine.js` + `vitrine/vitrine.css`, applied
+  26 Dec 2026; working hover trailers, TV preview trailers, Reels; tested on the TCL TV
+  and the Chromecast 27 Dec 2026, see `benchmark_report.md`; not yet on the LG; preview card
+  spacing fix applied 27 Dec 2026); roll back to v7 with
+  `marquee/vitrine-before-v8.*`. `vitrine.css` is generated: `vitrine-base.css`, a blank
   line, then `vitrine-tv.css`. Edit those two, not the bundle.
+- Jellyfin 12 draws its own header on desktop and phones (`.MuiAppBar-root`); `.skinHeader` / `.mq-nav` only show on TVs.
+- Reels relies on a hidden `.dialogContainer` for Back in Jellyfin TV+ (`BACK_JS`). Learned tastes are saved per user in Jellyfin
+  display preferences, id `vitrine-reels`.
 - Previous version: Vitrine (v6) (`marquee/vitrine-before-v7.js` + `marquee/vitrine-before-v7.css`,
   applied 21 Dec 2026 — Apple TV+ Minimal Cinema Glass theme, ambient TV backdrops,
   & Option A Web Video Player).
@@ -117,6 +124,6 @@ Production files for copy-paste deployment live in `vitrine/` (`vitrine.js` + `v
 
 ## Testing
 
-There are no automated tests. Changes are verified on the actual TV with the
+`node vitrine/taste.test.js` checks the Reels scoring. There are no other automated tests. Changes are verified on the actual TV with the
 remote: D-pad focus moves, Back behaviour, playback start (especially 4K
 titles with the 1080p limit on/off). Say what you couldn't check on the TV.

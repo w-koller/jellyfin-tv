@@ -75,9 +75,26 @@ v7 (performance and polish):
 - TV header: no dark line, one Home button, and the last library link fades out at the edge.
 - `window.__vitrineStop` lets the Jellyfin TV+ app stop trailers and theme songs before its player starts.
 
-## Apply v7
+v8 (hover trailers and Reels; live since 26 Dec 2026):
+- Hover trailers on the web: browsers pause a video that is unmuted before the first click, so with sound on every hover trailer
+  (and the banner's) stopped at once. Trailers now carry on muted and get their sound at the first click, tap or key press.
+- Hover previews no longer switch off on desktops that report "no hover" but have no touch screen (remote sessions, VMs).
+- Preview-card trailers are back on for TVs (`tvPreviewTrailers: true`), one video at a time: the banner's trailer stops and its
+  timers pause while a preview is open. Each TV can turn them off in Settings > Display > Vitrine.
+- Reels: full-screen trailer feed of unwatched titles with a local trailer. Opened from the header (added to both Jellyfin headers).
+  Up/Down or swipe or wheel to move, Back/Esc to close. The hidden `.dialogContainer` inside it is what makes Back work in
+  Jellyfin TV+ (`BACK_JS`): don't remove it.
+- Reels taste: `TasteMath` in `vitrine.js` scores titles from watch history and what the user does in Reels. The profile is saved in
+  the user's Jellyfin display preferences (id `vitrine-reels`). Check the scoring with `node vitrine/taste.test.js`.
+- Roll back with `vitrine-before-v8.js` and `vitrine-before-v8.css`.
+
+## Apply v8
 - Script: paste `../vitrine/vitrine.js` into Dashboard > JavaScript Injector > Vitrine and save.
-- CSS: replace all of Dashboard > Branding > Custom CSS with `../vitrine/vitrine.css` and save.
+- CSS: replace all of Dashboard > Branding > Custom CSS with `../vitrine/vitrine.css` and save. Then exit and reopen the app on each TV.
+
+## Apply v7
+- Script: paste `vitrine-before-v8.js` into Dashboard > JavaScript Injector > Vitrine and save.
+- CSS: replace all of Dashboard > Branding > Custom CSS with `vitrine-before-v8.css` and save.
 - Do both together: the CSS no longer loads the desktop font, the script does. Then exit and reopen the app on each TV.
 
 ## Apply v6

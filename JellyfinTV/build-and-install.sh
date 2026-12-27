@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Build Jellyfin TV on this computer and install it on the TCL TV.
-# Usage: bash build-and-install.sh            (TV defaults to 192.168.68.92)
+# Usage: bash build-and-install.sh            (TV defaults to 192.168.68.104)
 #        TV=192.168.68.60 bash build-and-install.sh
 set -euo pipefail
 
 cd "$(dirname "$0")"
-TV="${TV:-192.168.68.92}:5555"
+TV="${TV:-192.168.68.104}:5555"
 PKG=dev.wkoller.jellyfintv
 
 say() { printf '\n>> %s\n' "$*"; }
