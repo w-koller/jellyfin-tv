@@ -849,7 +849,7 @@
         '<button class="mq-round mq-pop__more" type="button" title="More info"><span class="material-icons">expand_more</span></button>' +
         '</div>' +
         (name ? '<div class="mq-pop__name">' + name + '</div>' : '<div style="height:.8rem"></div>') +
-        '<div class="mq-pop__meta">' + meta.join('') + '</div>' +
+        '<div class="mq-pop__meta">' + meta.map(function (m) { return '<span>' + m + '</span>'; }).join('') + '</div>' +
         (show.Genres && show.Genres.length ? '<div class="mq-pop__genres">' + show.Genres.slice(0, 3).map(function (g) { return '<span>' + esc(g) + '</span>'; }).join('') + '</div>' : '') +
         '</div>';
       if (isTv) {

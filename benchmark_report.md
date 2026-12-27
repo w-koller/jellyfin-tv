@@ -83,3 +83,73 @@ Stress sequence: `Down → Right ×3 → Down → Right → Left ×2 → Up ×2 
 - **Logcat Crash / ANR Check (`FATAL EXCEPTION`, `ANR in`, `JellyfinTvPlayer`):** **0 crashes, 0 ANRs, 0 errors** on both TVs.
 - **Redesigned Setup / Menu Panel (`KEYCODE_MENU`):** Verified visually via live `screencap` on both TVs — `Jellyfin TV+` Cinema Glass header, pill toggles, server input focus outline, and bottom display profile badge (`Display: 1280×720 (1080p UI)` on TCL TV; `Display: 3840×2160 (4K UI)` on 4K Chromecast) all fit cleanly with zero clipping.
 - **Vitrine Ambient Backdrops & Option A ExoPlayer (`v2.4`):** Verified live via `screencap` on TCL Android TV (`TotalTime: 2,286 ms` cold launch; dynamic full-screen dimmed backdrops, square top navbar with icons, unclipped Play/Pause focus state, and live Trickplay scrubbing preview thumbnails all confirmed).
+
+---
+
+# Vitrine v7 vs v8 on the TCL TV
+
+**Measured:** 27 Dec 2026, TCL Android TV (Android 11, 918 MB RAM, WebView 159), Jellyfin TV+ v2.5.
+**Method:** three runs per version, alternating (v7, v8, v8, v7, v7, v8). Each run restarted the app, used the same banner titles and
+sent the same remote presses. v7 was swapped in on this TV only, through a debuggable copy of the app; the release build was put back
+afterwards. Figures are medians. Memory is the app plus its separate WebView page process, which the older figures above left out,
+so the two sets can't be compared.
+
+| | v7 | v8 | |
+|---|---|---|---|
+| Home page ready | 6.3 s (4.8-6.7) | 5.3 s (5.2-5.8) | Ranges overlap: no clear difference |
+| Memory, home page | 309 MB | 308 MB | Same |
+| CPU, home page with banner trailer (100% = one core) | 103% | 105% | Same |
+| CPU, fast browsing | 126% | 127% | Same |
+| Slow frames (over 34 ms), fast browsing | 3.8% | 4.2% | Ranges overlap |
+| **Resting on titles, preview card open** | still picture | **trailer** | |
+| Memory | 289 MB | 314 MB | +25 MB |
+| Free memory on the TV | 307 MB | 233 MB | -74 MB |
+| CPU | 46% | 125% | About the same as fast browsing |
+| Slow frames | 0.5% | 1.5% | |
+
+**v8 only**
+- Preview trailers started a median 0.5 s after loading began (0.4-1.0 s); 19 of 955 video frames dropped (2%).
+- 20 preview trailers in a row: never more than one video at a time, memory 268 -> 253 MB (no growth).
+- 20 reels in a row: every trailer played, started in 0.4-0.9 s, memory 288 -> 293 MB, back to 256 MB after closing.
+- Remote: Reels opens from the header; Up/Down, Left/Right, OK and Back work. A film started from Reels in the native player and Back
+  returned to Home.
+- No crashes, "not responding" errors or page reloads in any run.
+
+**Not measured:** the LG TV, long sessions (hours), and previews while other apps are using memory.
+
+---
+
+# Vitrine v7 vs v8 on the Chromecast
+
+**Measured:** 27 Dec 2026, Chromecast with Google TV (Android 14, 1.9 GB RAM, 4K output, WebView 159), Jellyfin TV+ v2.5.
+**Method:** as for the TCL TV: three alternating runs per version, medians. The remote presses had to be spaced 0.45 s apart
+here, so the fast browsing figures can't be compared with the TCL TV's.
+
+| | v7 | v8 | |
+|---|---|---|---|
+| Home page ready | 5.3 s (4.1-5.4) | 4.9 s (4.5-5.4) | Ranges overlap |
+| Memory, home page | 471 MB (470-495) | 495 MB (471-578) | Ranges overlap |
+| CPU, home page with banner trailer (100% = one core) | 105% | 105% | Same |
+| CPU, fast browsing | 184% | 187% | Ranges overlap |
+| Slow frames (over 34 ms), fast browsing | 9.3% | 9.6% | Ranges overlap |
+| **Resting on titles, preview card open** | still picture | **trailer** | |
+| Memory | 548 MB (468-592) | 564 MB (523-587) | Ranges overlap |
+| Free memory on the device | 548 MB (518-570) | 475 MB (444-556) | Ranges overlap |
+| CPU | 77% | 125% | |
+| Slow frames | 1.1% | 1.6% | |
+
+**v8 only**
+- Preview trailers started a median 0.4 s after loading began (0.4-0.5 s); 14 of 863 video frames dropped (2%).
+- 24 titles in a row: 19 trailers played, and the other 5 titles have no trailer file. Never more than one video at a time; memory
+  517 -> 530 MB, peak 592 MB.
+- 20 reels in a row: every trailer played, started in 0.3-0.6 s. Memory 469 MB before, 450-469 MB while scrolling, 520 MB after
+  closing. One 1.3 s stall in the page's drawing during the run.
+- Remote: Up/Down, Right, OK and Back work in Reels. Two films started from Reels in the native player and Back returned to Home.
+- No app crashes or "not responding" errors in any run. During one v7 run Android closed WebView's background service to free memory.
+
+**Screenshots:** on this device previews, Reels and films play on a separate hardware video layer that `screencap` leaves out, so they
+look black or grey in screenshots. With normal drawing forced, the same trailer showed up. The picture on the panel itself was not
+checked by eye.
+
+**Known flaw:** on titles with no age rating, the preview card shows the year and length without a gap ("20261h 39m").
+Fixed in `vitrine/vitrine.js` on 27 Dec 2026; not yet applied to the server.
