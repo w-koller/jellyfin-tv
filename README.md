@@ -34,7 +34,7 @@ In practice, that meant you could polish your Jellyfin server to perfection in a
    - **Full-Screen Ambient Backdrops on TV** that dynamically crossfade behind Home, Libraries, and Details as you browse with a remote.
    - **Featured Hero Banner with Auto-Playing Local Trailers**, ClearLogo art, ratings, and metadata.
    - **Focus / Hover Preview Cards** beside tiles without obscuring surrounding rows, playing the title's trailer.
-   - **Reels**: a full-screen feed of trailers for unwatched titles. Scroll, swipe or use the remote, and start a title from there. It learns what each Jellyfin user likes; everything stays on your server.
+   - **Reels**: a full-screen feed of trailers for unwatched titles. Scroll, swipe or use the remote, and start a title from there. It learns what each Jellyfin user likes; everything stays on your server. [How Reels works, with a demo](docs/reels.md).
    - **Cinema Glass Web Video Player** with circular frosted-glass transport controls, pure-white capsule scrubber, and a live **`Ends at HH:MM`** finish-time pill.
    - **TV Remote Ergonomics & Stability** — smooth D-pad row/grid/A–Z navigation, 1080p vs. 4K display scaling, and automatic teardown of trailers/backdrops during video playback.
 
@@ -76,6 +76,12 @@ In practice, that meant you could polish your Jellyfin server to perfection in a
 | Details View (Full-Bleed Backdrop, 4K Metadata & Theme Songs) | Jellyfin TV+ Setup Menu (Remote `Menu` Key) |
 |---|---|
 | ![TV Details Page](docs/media/tv-details.png) | ![Jellyfin TV+ Setup Menu](docs/media/tv-menu.png) |
+
+### Reels
+
+A full-screen feed of trailers you can start a title from. [How it works](docs/reels.md) · [Demo video](docs/media/reels-demo.mp4)
+
+![Reels: moving through trailers on a TV, then starting a film](docs/media/reels-demo.gif)
 
 ### Web & LG webOS Experience
 
